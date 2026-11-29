@@ -120,25 +120,28 @@ fn build_passage_lines(app: &App) -> Vec<Line<'static>> {
     let mut lines: Vec<Line> = Vec::new();
     let mut line_start: usize = 0;
     let mut line_end: usize = 0;
+    let mut in_line = false;
 
     for &(w_start, w_len) in &words {
         let word_end = w_start + w_len;
-        if line_start > 0 && (word_end - line_start) > wrap_width {
+        if in_line && (word_end - line_start) > wrap_width {
+            // Current line is full — emit it and start a new one at this word.
             let spans = build_line_spans(&chars, statuses, ci, line_start, line_end);
             lines.push(Line::from(spans));
             line_start = w_start;
             line_end = word_end;
         } else {
-            if line_start == 0 {
+            if !in_line {
                 line_start = w_start;
+                in_line = true;
             }
             line_end = word_end;
         }
     }
-    if line_start < n {
+    if in_line {
         let spans = build_line_spans(&chars, statuses, ci, line_start, line_end);
         lines.push(Line::from(spans));
-    } else if lines.is_empty() {
+    } else {
         lines.push(Line::from(vec![]));
     }
 

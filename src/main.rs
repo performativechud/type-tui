@@ -156,6 +156,11 @@ fn finalize_test(app: &mut app::App, data_dir: &str) {
         total_typed: total,
     });
     // Persist to disk so personal bests survive across launches.
+    // Cap history at 100 entries to prevent unbounded growth.
+    if app.history.len() > 100 {
+        let drain_count = app.history.len() - 100;
+        app.history.drain(0..drain_count);
+    }
     let history = crate::history::History {
         entries: app.history.clone(),
     };
