@@ -58,6 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.history = history::History::load(data_dir.as_str())
         .unwrap_or_default()
         .entries;
+    let _ = std::fs::create_dir_all(&data_dir);
 
     'outer: loop {
         // ── Timer / completion check (runs every frame, no state mutation except finalise) ──
@@ -67,8 +68,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 match &app.settings.mode {
                     app::Mode::Time(secs) => {
                         if elapsed >= *secs as f64 {
-                            finalize_test(&mut app);
+                            finalize_test(&mut app, &data_dir);
                             app.screen = app::Screen::Results;
+                        } else if app.engine.is_complete() {
+                            // Passage finished early — load the next one, keep the clock running.
+                            app.engine =
+                                crate::engine::Engine::new(crate::passages::pick_passage());
                         }
                     }
                     app::Mode::Words(target) => {
@@ -80,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .split_whitespace()
                             .count();
                         if words_typed >= *target as usize {
-                            finalize_test(&mut app);
+                            finalize_test(&mut app, &data_dir);
                             app.screen = app::Screen::Results;
                         }
                     }
@@ -115,7 +120,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn finalize_test(app: &mut app::App) {
+fn finalize_test(app: &mut app::App, data_dir: &str) {
     use crate::engine::CharStatus;
     let engine = &app.engine;
     let correct = engine
@@ -150,6 +155,11 @@ fn finalize_test(app: &mut app::App) {
         correct_chars: correct,
         total_typed: total,
     });
+    // Persist to disk so personal bests survive across launches.
+    let history = crate::history::History {
+        entries: app.history.clone(),
+    };
+    let _ = history.save(data_dir);
 }
 
 fn flush(w: &mut impl io::Write) -> io::Result<()> {

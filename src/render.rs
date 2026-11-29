@@ -187,18 +187,31 @@ fn build_wpm_line(app: &App) -> String {
 
 fn render_results(f: &mut Frame, app: &App) {
     let w = f.area();
-    let text = if let Some(res) = &app.last_results {
-        format!(
-            "\n\n      WPM: {:.1}\n  Accuracy: {:.1}%\n\n    Enter to restart  ·  Esc to exit",
-            res.wpm, res.accuracy
-        )
+    if let Some(res) = &app.last_results {
+        // Use royal blue accent for the WPM number.
+        let lines = vec![
+            Line::from(vec![Span::styled(
+                format!("\n      WPM: {:.1}\n", res.wpm),
+                Style::default().fg(ACCENT_COLOR),
+            )]),
+            Line::from(vec![Span::styled(
+                format!("  Accuracy: {:.1}%\n", res.accuracy),
+                Style::default().fg(TEXT_COLOR),
+            )]),
+            Line::from(vec![Span::styled(
+                "\n    Enter to restart  ·  Tab for history  ·  Esc to exit\n".to_string(),
+                Style::default().fg(UNTYPED_COLOR),
+            )]),
+        ];
+        let para = Paragraph::new(lines).alignment(Alignment::Center);
+        f.render_widget(para, w);
     } else {
-        "\n\n     No results yet.\n\n    Enter to restart".to_string()
-    };
-    let para = Paragraph::new(text)
-        .alignment(Alignment::Center)
-        .style(Style::default().fg(TEXT_COLOR));
-    f.render_widget(para, w);
+        let text = "\n\n     No results yet.\n\n    Enter to restart\n".to_string();
+        let para = Paragraph::new(text)
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(TEXT_COLOR));
+        f.render_widget(para, w);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -207,24 +220,91 @@ fn render_results(f: &mut Frame, app: &App) {
 
 fn render_history(f: &mut Frame, app: &App) {
     let w = f.area();
-    let mut text = String::from("\n  --- Test History ---\n\n");
-    if app.history.is_empty() {
-        text.push_str("  No tests recorded yet.\n");
-    } else {
-        for entry in app.history.iter().rev().take(10) {
-            text.push_str(&format!(
-                "  {:<20}  WPM: {:>5.1}   Acc: {:>5.1}%  {}\n",
-                &entry.timestamp[..19],
-                entry.wpm,
-                entry.accuracy,
-                entry.mode,
-            ));
+    let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::from(vec![Span::styled(
+        "\n  --- Personal Bests ---\n\n",
+        Style::default().fg(ACCENT_COLOR),
+    )]));
+
+    // Build a History struct so we can use the best_* methods.
+    let hist = crate::history::History {
+        entries: app.history.clone(),
+    };
+
+    if let Some(best) = hist.best_wpm_overall() {
+        lines.push(Line::from(vec![Span::styled(
+            format!("  Best WPM:       {:>5.1}\n", best),
+            Style::default().fg(TEXT_COLOR),
+        )]));
+    }
+    if let Some(acc) = hist.best_accuracy_overall() {
+        lines.push(Line::from(vec![Span::styled(
+            format!("  Best Accuracy:  {:>5.1}%\n", acc),
+            Style::default().fg(TEXT_COLOR),
+        )]));
+    }
+
+    // Per-duration / per-word-count bests
+    let durations = hist.best_per_duration();
+    if !durations.is_empty() {
+        lines.push(Line::from(vec![Span::styled(
+            "\n  By duration:\n",
+            Style::default().fg(ACCENT_COLOR),
+        )]));
+        let mut sorted: Vec<_> = durations.iter().collect();
+        sorted.sort_by_key(|(k, _)| *k);
+        for (dur, wpm) in sorted {
+            lines.push(Line::from(vec![Span::styled(
+                format!("  Time({:>3}s):    WPM {:>6.1}\n", dur, wpm),
+                Style::default().fg(UNTYPED_COLOR),
+            )]));
         }
     }
-    text.push_str("\n  Tab to switch · Esc to return");
-    let para = Paragraph::new(text)
-        .alignment(Alignment::Center)
-        .style(Style::default().fg(TEXT_COLOR));
+    let words = hist.best_per_word();
+    if !words.is_empty() {
+        lines.push(Line::from(vec![Span::styled(
+            "\n  By word count:\n",
+            Style::default().fg(ACCENT_COLOR),
+        )]));
+        let mut sorted: Vec<_> = words.iter().collect();
+        sorted.sort_by_key(|(k, _)| *k);
+        for (count, wpm) in sorted {
+            lines.push(Line::from(vec![Span::styled(
+                format!("  Words({:>3}):    WPM {:>6.1}\n", count, wpm),
+                Style::default().fg(UNTYPED_COLOR),
+            )]));
+        }
+    }
+
+    lines.push(Line::from(vec![Span::styled(
+        "\n  --- Recent Tests ---\n\n",
+        Style::default().fg(ACCENT_COLOR),
+    )]));
+    if app.history.is_empty() {
+        lines.push(Line::from(vec![Span::styled(
+            "  No tests recorded yet.\n",
+            Style::default().fg(UNTYPED_COLOR),
+        )]));
+    } else {
+        for entry in app.history.iter().rev().take(8) {
+            lines.push(Line::from(vec![Span::styled(
+                format!(
+                    "  {:<20}  WPM: {:>5.1}   Acc: {:>5.1}%  {}\n",
+                    &entry.timestamp[..19],
+                    entry.wpm,
+                    entry.accuracy,
+                    entry.mode,
+                ),
+                Style::default().fg(TEXT_COLOR),
+            )]));
+        }
+    }
+    lines.push(Line::from(vec![Span::styled(
+        "\n  Tab to switch · Esc to return",
+        Style::default().fg(UNTYPED_COLOR),
+    )]));
+
+    let para = Paragraph::new(lines).alignment(Alignment::Left);
     f.render_widget(para, w);
 }
 

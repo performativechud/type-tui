@@ -128,9 +128,14 @@ fn handle_tab(app: &mut App) -> Action {
 
 fn handle_enter(app: &mut App) -> Action {
     match app.screen {
-        Screen::Typing if app.engine.is_complete() => {
-            finalize_test(app);
-            app.screen = Screen::Results;
+        Screen::Typing => {
+            // If the engine is complete and the user presses Enter,
+            // restart immediately (e.g., after completing a word-mode target
+            // before the main loop has a chance to finalize on the next frame).
+            if app.engine.is_complete() {
+                app.restart();
+                app.screen = Screen::Typing;
+            }
         }
         Screen::Results => {
             app.restart();
@@ -139,41 +144,4 @@ fn handle_enter(app: &mut App) -> Action {
         _ => {}
     }
     Action::None
-}
-
-fn finalize_test(app: &mut App) {
-    use crate::engine::CharStatus;
-    let engine = &app.engine;
-    let correct = engine
-        .statuses
-        .iter()
-        .filter(|&&s| s == CharStatus::Correct)
-        .count();
-    let total = engine.typed.len();
-    let elapsed = engine.elapsed_seconds();
-    let wpm = crate::stats::wpm(correct, elapsed);
-    let accuracy = crate::stats::accuracy(correct, total);
-    let mode_str = match app.settings.mode {
-        Mode::Time(d) => format!("Time({d})"),
-        Mode::Words(d) => format!("Words({d})"),
-    };
-    app.last_results = Some(crate::app::LastResults {
-        wpm,
-        accuracy,
-        correct_chars: correct,
-        total_typed: total,
-    });
-    use chrono::Local;
-    app.history.push(crate::history::HistoryEntry {
-        timestamp: Local::now().to_rfc3339(),
-        wpm,
-        accuracy,
-        mode: mode_str,
-        target: match app.settings.mode {
-            Mode::Time(d) => d,
-            Mode::Words(d) => d,
-        },
-        correct_chars: correct,
-        total_typed: total,
-    });
 }
