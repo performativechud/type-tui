@@ -2,6 +2,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::{App, Mode, Screen};
 
+#[derive(Debug, PartialEq)]
 pub enum Action {
     None,
     Quit,
@@ -12,10 +13,11 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
     let modifiers = key.modifiers;
     match key.code {
         KeyCode::Char('c') if modifiers == KeyModifiers::CONTROL => Action::Quit,
+        // Ctrl+R restarts — does not conflict with typing 'r'/'R'.
+        KeyCode::Char('r') if modifiers == KeyModifiers::CONTROL => Action::Restart,
         KeyCode::Esc => handle_esc(app),
         KeyCode::Tab => handle_tab(app),
         KeyCode::Enter => handle_enter(app),
-        KeyCode::Char('r') | KeyCode::Char('R') => Action::Restart,
         // Number keys in Settings switch test mode.
         KeyCode::Char('1')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
@@ -59,8 +61,12 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
             app.restart();
             Action::None
         }
-        // During Typing screen, digits are treated as normal characters (no mode switch).
-        KeyCode::Char(ch) if modifiers == KeyModifiers::NONE => {
+        // Printable characters: accept NONE or SHIFT modifiers only.
+        // This lets Shift+A produce 'A', Shift+T produce 'T', etc.
+        // Ctrl/Alt combinations fall through to the catch-all and are ignored.
+        KeyCode::Char(ch)
+            if modifiers == KeyModifiers::NONE || modifiers == KeyModifiers::SHIFT =>
+        {
             if matches!(app.screen, Screen::Typing) {
                 app.engine.input(ch);
             }
@@ -114,4 +120,193 @@ fn handle_enter(app: &mut App) -> Action {
         _ => {}
     }
     Action::None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Screen;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn key(code: KeyCode, mods: KeyModifiers) -> KeyEvent {
+        KeyEvent::new(code, mods)
+    }
+
+    // 1. Typing lowercase 'r' does not restart the test.
+    #[test]
+    fn lowercase_r_does_not_restart() {
+        let mut app = App::new();
+        let passage_before = app.engine.target.clone();
+        let action = handle_key(key(KeyCode::Char('r'), KeyModifiers::NONE), &mut app);
+        assert_eq!(action, Action::None, "lowercase r must not trigger restart");
+        assert_eq!(
+            app.engine.target, passage_before,
+            "passage must not change after typing 'r'"
+        );
+        assert_eq!(app.engine.current_index, 1, "'r' must be passed to engine");
+    }
+
+    // 2. Typing uppercase 'R' does not restart the test.
+    #[test]
+    fn uppercase_r_does_not_restart() {
+        let mut app = App::new();
+        let passage_before = app.engine.target.clone();
+        let action = handle_key(key(KeyCode::Char('R'), KeyModifiers::SHIFT), &mut app);
+        assert_eq!(action, Action::None, "uppercase R must not trigger restart");
+        assert_eq!(
+            app.engine.target, passage_before,
+            "passage must not change after typing 'R'"
+        );
+        assert_eq!(app.engine.current_index, 1, "'R' must be passed to engine");
+    }
+
+    // 3. Typing a complete sentence containing multiple 'r' characters preserves the active passage.
+    #[test]
+    fn sentence_with_r_chars_preserves_passage() {
+        let mut app = App::new();
+        let passage_before = app.engine.target.clone();
+        for ch in "rare earth resources require careful extraction".chars() {
+            let mods = if ch.is_uppercase() {
+                KeyModifiers::SHIFT
+            } else {
+                KeyModifiers::NONE
+            };
+            handle_key(key(KeyCode::Char(ch), mods), &mut app);
+        }
+        assert_eq!(
+            app.engine.target, passage_before,
+            "passage must remain unchanged after typing a full sentence with r's"
+        );
+        let typed: String = app.engine.typed.iter().collect();
+        assert_eq!(typed, "rare earth resources require careful extraction");
+    }
+
+    // 4. Shift+A enters uppercase A.
+    #[test]
+    fn shift_a_enters_uppercase_a() {
+        let mut app = App::new();
+        app.engine.target = "Aa".to_string();
+        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; 2];
+        handle_key(key(KeyCode::Char('A'), KeyModifiers::SHIFT), &mut app);
+        assert_eq!(
+            app.engine.typed,
+            vec!['A'],
+            "Shift+A must produce uppercase A"
+        );
+        assert_eq!(
+            app.engine.statuses[0],
+            crate::engine::CharStatus::Correct,
+            "correct uppercase A must be marked correct"
+        );
+    }
+
+    // 5. Shift+T enters uppercase T.
+    #[test]
+    fn shift_t_enters_uppercase_t() {
+        let mut app = App::new();
+        app.engine.target = "The quick brown fox".to_string();
+        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; app.engine.target.len()];
+        handle_key(key(KeyCode::Char('T'), KeyModifiers::SHIFT), &mut app);
+        assert_eq!(
+            app.engine.typed,
+            vec!['T'],
+            "Shift+T must produce uppercase T"
+        );
+        assert_eq!(
+            app.engine.statuses[0],
+            crate::engine::CharStatus::Correct,
+            "correct uppercase T must be marked correct"
+        );
+    }
+
+    // 6. Mixed-case sentences work.
+    #[test]
+    fn mixed_case_sentence_works() {
+        let mut app = App::new();
+        let target = "The Quick Brown Fox Jumps Over The Lazy Dog".to_string();
+        app.engine.target = target.clone();
+        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; target.len()];
+        for ch in target.chars() {
+            let mods = if ch.is_uppercase() {
+                KeyModifiers::SHIFT
+            } else {
+                KeyModifiers::NONE
+            };
+            handle_key(key(KeyCode::Char(ch), mods), &mut app);
+        }
+        assert!(
+            app.engine.is_complete(),
+            "full mixed-case sentence must complete"
+        );
+        assert_eq!(
+            app.engine.typed.len(),
+            target.len(),
+            "all characters must be typed"
+        );
+    }
+
+    // 7. Correct capitalization is validated correctly.
+    #[test]
+    fn correct_capitalization_validated() {
+        let mut app = App::new();
+        app.engine.target = "Hello".to_string();
+        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; 5];
+        handle_key(key(KeyCode::Char('H'), KeyModifiers::SHIFT), &mut app);
+        handle_key(key(KeyCode::Char('e'), KeyModifiers::NONE), &mut app);
+        assert_eq!(
+            app.engine.statuses[0],
+            crate::engine::CharStatus::Correct,
+            "'H' must match target 'H'"
+        );
+        assert_eq!(
+            app.engine.statuses[1],
+            crate::engine::CharStatus::Correct,
+            "'e' must match target 'e'"
+        );
+    }
+
+    // 8. Incorrect capitalization is marked incorrect.
+    #[test]
+    fn incorrect_capitalization_marked_wrong() {
+        let mut app = App::new();
+        app.engine.target = "Hello".to_string();
+        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; 5];
+        // Type lowercase 'h' where uppercase 'H' is expected.
+        handle_key(key(KeyCode::Char('h'), KeyModifiers::NONE), &mut app);
+        assert_eq!(
+            app.engine.statuses[0],
+            crate::engine::CharStatus::Incorrect,
+            "lowercase 'h' where 'H' expected must be marked incorrect"
+        );
+    }
+
+    // 9. Backspace works after uppercase input.
+    #[test]
+    fn backspace_after_uppercase_input() {
+        let mut app = App::new();
+        app.engine.target = "AB".to_string();
+        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; 2];
+        handle_key(key(KeyCode::Char('A'), KeyModifiers::SHIFT), &mut app);
+        handle_key(key(KeyCode::Char('B'), KeyModifiers::SHIFT), &mut app);
+        assert_eq!(app.engine.current_index, 2);
+        handle_key(key(KeyCode::Backspace, KeyModifiers::NONE), &mut app);
+        assert_eq!(
+            app.engine.current_index, 1,
+            "backspace must decrement cursor"
+        );
+        assert_eq!(
+            app.engine.typed,
+            vec!['A'],
+            "only 'A' should remain after backspace"
+        );
+    }
+
+    // 10. Restart still works through Ctrl+R outside normal typing.
+    #[test]
+    fn ctrl_r_triggers_restart() {
+        let mut app = App::new();
+        app.screen = Screen::Results;
+        let action = handle_key(key(KeyCode::Char('r'), KeyModifiers::CONTROL), &mut app);
+        assert_eq!(action, Action::Restart, "Ctrl+R must trigger restart");
+    }
 }
