@@ -89,48 +89,88 @@ fn render_typing(f: &mut Frame, app: &App) {
     );
 }
 
-/// Pre-wrap the active passage into per-line spans.
+/// Pre-wrap the active passage into per-line spans at word boundaries.
 /// Each character keeps its correct/incorrect/untyped colour so that
 /// cursor position and char-level validation stay accurate after wrapping.
 fn build_passage_lines(app: &App) -> Vec<Line<'static>> {
-    use crate::engine::CharStatus;
-    let chars: Vec<char> = app.engine.target.chars().collect();
-    let n = chars.len();
+    let target = &app.engine.target;
+    let n = target.len();
     let ci = app.engine.current_index;
     let statuses = &app.engine.statuses;
 
-    // Heuristic char-width budget: assume monospace ≈ 1 char per column.
-    // Split into chunks that fit within the max paragraph width.
-    let wrap_width: usize = std::cmp::min(MAX_P_WIDTH as usize, n);
-    let mut lines: Vec<Line> = Vec::new();
-    let mut remaining = chars.as_slice();
-    let mut char_offset = 0usize;
+    let wrap_width: usize = std::cmp::min(MAX_P_WIDTH as usize, n.max(1));
 
-    while !remaining.is_empty() {
-        let chunk_len = wrap_width.min(remaining.len());
-        let (chunk, rest) = remaining.split_at(chunk_len);
-        let mut spans: Vec<Span> = Vec::new();
-        for (i, &ch) in chunk.iter().enumerate() {
-            let global_idx = char_offset + i;
-            let style = if global_idx < ci {
-                match statuses[global_idx] {
-                    CharStatus::Correct => Style::default().fg(TEXT_COLOR),
-                    CharStatus::Incorrect => Style::default().fg(WRONG_COLOR),
-                    CharStatus::Untouched => Style::default().fg(UNTYPED_COLOR),
-                }
-            } else if global_idx == ci {
-                Style::default().fg(ACCENT_COLOR).bg(Color::Rgb(30, 40, 70))
-            } else {
-                Style::default().fg(UNTYPED_COLOR)
-            };
-            spans.push(Span::styled(ch.to_string(), style));
+    // Build word boundaries (char-index ranges) so we wrap at spaces.
+    let chars: Vec<char> = target.chars().collect();
+    let mut words: Vec<(usize, usize)> = Vec::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        if chars[i] == ' ' {
+            i += 1;
+        } else {
+            let start = i;
+            while i < chars.len() && chars[i] != ' ' {
+                i += 1;
+            }
+            words.push((start, i - start));
         }
+    }
+
+    // Group words into lines that fit within wrap_width.
+    let mut lines: Vec<Line> = Vec::new();
+    let mut line_start: usize = 0;
+    let mut line_end: usize = 0;
+
+    for &(w_start, w_len) in &words {
+        let word_end = w_start + w_len;
+        if line_start > 0 && (word_end - line_start) > wrap_width {
+            let spans = build_line_spans(&chars, statuses, ci, line_start, line_end);
+            lines.push(Line::from(spans));
+            line_start = w_start;
+            line_end = word_end;
+        } else {
+            if line_start == 0 {
+                line_start = w_start;
+            }
+            line_end = word_end;
+        }
+    }
+    if line_start < n {
+        let spans = build_line_spans(&chars, statuses, ci, line_start, line_end);
         lines.push(Line::from(spans));
-        remaining = rest;
-        char_offset += chunk_len;
+    } else if lines.is_empty() {
+        lines.push(Line::from(vec![]));
     }
 
     lines
+}
+
+/// Build owned styled spans for a slice of characters [start, end).
+fn build_line_spans(
+    chars: &[char],
+    statuses: &[crate::engine::CharStatus],
+    ci: usize,
+    start: usize,
+    end: usize,
+) -> Vec<Span<'static>> {
+    use crate::engine::CharStatus;
+    let mut spans: Vec<Span> = Vec::new();
+    for global_idx in start..end.min(chars.len()) {
+        let ch = chars[global_idx];
+        let style = if global_idx < ci {
+            match statuses[global_idx] {
+                CharStatus::Correct => Style::default().fg(TEXT_COLOR),
+                CharStatus::Incorrect => Style::default().fg(WRONG_COLOR),
+                CharStatus::Untouched => Style::default().fg(UNTYPED_COLOR),
+            }
+        } else if global_idx == ci {
+            Style::default().fg(ACCENT_COLOR).bg(Color::Rgb(30, 40, 70))
+        } else {
+            Style::default().fg(UNTYPED_COLOR)
+        };
+        spans.push(Span::styled(ch.to_string(), style));
+    }
+    spans
 }
 
 fn build_wpm_line(app: &App) -> String {

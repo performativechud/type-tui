@@ -1,4 +1,4 @@
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::{App, Mode, Screen};
 
@@ -6,36 +6,6 @@ pub enum Action {
     None,
     Quit,
     Restart,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-pub enum InputResult {
-    Key(char),
-    Backspace,
-    SwitchMode,
-    Restart,
-    Exit,
-    None,
-}
-
-#[allow(dead_code)]
-pub fn handle_event(event: Event) -> Option<InputResult> {
-    if let Event::Key(key) = event {
-        let modifiers = key.modifiers;
-        match key.code {
-            KeyCode::Char('c') if modifiers == KeyModifiers::CONTROL => Some(InputResult::Exit),
-            KeyCode::Esc => Some(InputResult::Exit),
-            KeyCode::Tab => Some(InputResult::SwitchMode),
-            KeyCode::Enter => Some(InputResult::Restart),
-            KeyCode::Char('r') | KeyCode::Char('R') => Some(InputResult::Restart),
-            KeyCode::Char(ch) if modifiers == KeyModifiers::NONE => Some(InputResult::Key(ch)),
-            KeyCode::Backspace => Some(InputResult::Backspace),
-            _ => None,
-        }
-    } else {
-        None
-    }
 }
 
 pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {

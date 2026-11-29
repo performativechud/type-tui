@@ -17,6 +17,12 @@ const PASSAGES: &[&str] = &[
     "The craftsman worked with patient precision, carefully carving intricate floral patterns into the dark walnut cabinet. Decades of experience guided his chisel with effortless confidence, turning a simple block of hardwood into a masterpiece of functional art.",
     "Early morning fog hovered low over the calm surface of the mirror-like lake, obscuring the far shore in a soft white veil. A single wooden canoe cut silently through the still water, leaving gentle ripples that expanded outward toward the reedy banks.",
     "The narrow cobblestone street twisted through the historic quarter of the old European city, lined with centuries-old timbered houses. Flower boxes overflowing with red geraniums brightened every windowsill, creating a postcard picture of timeless charm and tranquility.",
+    "The first snowfall of the season blanketed the quiet suburban neighborhood in a thick, untouched quilt of white. Children darted outside in bright puffy jackets, their small boots carving winding trails through the pristine powder as they chased each other toward the end of the street where the biggest snowman of the winter was already taking shape.",
+    "The old railroad bridge stretched across the wide river, its rusted steel girders holding the weight of a century of crossings. Long ago, steam engines thundered over it at full speed, their whistles echoing off the far banks, but now only the occasional freight train rumbles across, slow and heavy, barely disturbing the still water far below.",
+    "In the small coastal village, fishermen mended their nets on the wharf each evening as the sun melted into the horizon. The smell of salt and tar hung in the air, and the creak of mooring ropes against the wooden pilings provided a steady rhythm to the quiet harbor, where silver hulls rocked gently in the fading light.",
+    "The children gathered around the old storyteller beneath the wide branches of the century elm, their faces turned upward with rapt attention. His voice carried the weight of years, weaving tales of brave adventurers and forgotten kingdoms that made the twilight hours feel longer and the coming dark less frightening.",
+    "The desert wind swept across the open plain, lifting columns of golden dust that glowed amber in the late afternoon light. Far in the distance, the silhouettes of ancient sandstone buttes stood sentinel against the sky, unchanged for millennia, keeping silent watch over the vast and empty landscape below.",
+    "The grandmother's kitchen was a place where time moved slowly, measured in the rise of bread and the simmer of soup. Wooden chairs scraped softly against the tile floor, and the clock on the wall ticked a patient, unhurried rhythm that seemed to match the easy pace of the afternoons spent there.",
 ];
 
 pub fn pick_passage() -> String {
@@ -44,10 +50,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn passage_count_at_least_15() {
+    fn passage_count_at_least_20() {
         assert!(
-            passage_count() >= 15,
-            "Expected at least 15 passages, got {}",
+            passage_count() >= 20,
+            "Expected at least 20 passages, got {}",
             passage_count()
         );
     }
