@@ -7,6 +7,7 @@ pub enum Screen {
     Results,
     History,
     Settings,
+    Help,
 }
 
 #[derive(Clone, Debug)]

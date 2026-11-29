@@ -51,22 +51,24 @@ Run `type-tui` from any terminal.
 | `Backspace` | Correct a mistake |
 | `Enter` | Restart test (from Results) |
 | `R` | Restart test |
-| `Tab` | Cycle screens: Typing → Settings → Typing / Results → History → Settings |
+| `Tab` | Cycle screens: Typing → Settings → Help → Typing / Results → History → Settings → Help → Typing |
 | `Esc` | Exit (from Typing) or return to Typing (from other screens) |
 | `Ctrl+C` | Exit |
+| `F1` | Open Help |
 
 ### Screen navigation
 
 ```
-Typing ──Tab──▶ Settings
-  │               │
-  │               │
+Typing ──Tab──▶ Settings ──Tab──▶ Help
+  │               │               │
+  │               │               └──Esc/Tab──▶ Typing
   │               └──Esc──▶ Typing
   │
   └──Enter──▶ Results ──Tab──▶ History
                     │             │
-                    │             └──Esc──▶ Settings
-                    └──Enter──▶ Typing
+                    │             └──Tab──▶ Settings ──Tab──▶ Help
+                    │                                  │
+                    └──Enter──▶ Typing                 └──Esc/Tab──▶ Typing
 ```
 
 ### Settings screen

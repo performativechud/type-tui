@@ -29,6 +29,7 @@ pub fn draw_screen(frame: &mut Frame, app: &App) {
         Screen::Results => render_results(frame, app),
         Screen::History => render_history(frame, app),
         Screen::Settings => render_settings(frame, app),
+        Screen::Help => render_help(frame, app),
     }
 }
 
@@ -368,5 +369,73 @@ fn render_settings(f: &mut Frame, app: &App) {
     let para = Paragraph::new(text)
         .alignment(Alignment::Center)
         .style(Style::default().fg(TEXT_COLOR));
+    f.render_widget(para, w);
+}
+
+// ---------------------------------------------------------------------------
+// Help screen
+// ---------------------------------------------------------------------------
+
+fn render_help(f: &mut Frame, _app: &App) {
+    let w = f.area();
+    let lines = vec![
+        Line::from(vec![Span::styled(
+            "\n  --- Help ---\n\n",
+            Style::default().fg(ACCENT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  Key                  Action\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  ────────────────────────────────────────\n",
+            Style::default().fg(UNTYPED_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  A-Z a-z 0-9          Type characters\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  Backspace            Correct a mistake\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  Enter                Restart test (from Results)\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  Ctrl+R               Restart test (any screen)\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  Tab                  Cycle screens\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  Esc                  Exit (from Typing) / return to Typing (other screens)\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  Ctrl+C               Exit\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  F1                   Open Help\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  1 2 3                Time presets: 15s / 30s / 60s (Settings only)\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "  4 5 6                Word presets: 25 / 50 / 100 (Settings only)\n",
+            Style::default().fg(TEXT_COLOR),
+        )]),
+        Line::from(vec![Span::styled(
+            "\n  Press Esc to return to Typing\n",
+            Style::default().fg(UNTYPED_COLOR),
+        )]),
+    ];
+    let para = Paragraph::new(lines).alignment(Alignment::Center);
     f.render_widget(para, w);
 }

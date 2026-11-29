@@ -15,6 +15,11 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         KeyCode::Char('c') if modifiers == KeyModifiers::CONTROL => Action::Quit,
         // Ctrl+R restarts — does not conflict with typing 'r'/'R'.
         KeyCode::Char('r') if modifiers == KeyModifiers::CONTROL => Action::Restart,
+        // F1 opens Help from any screen.
+        KeyCode::F(1) => {
+            app.screen = Screen::Help;
+            Action::None
+        }
         KeyCode::Esc => handle_esc(app),
         KeyCode::Tab => handle_tab(app),
         KeyCode::Enter => handle_enter(app),
@@ -85,7 +90,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
 fn handle_esc(app: &mut App) -> Action {
     match app.screen {
         Screen::Typing => Action::Quit,
-        Screen::Results | Screen::History | Screen::Settings => {
+        Screen::Results | Screen::History | Screen::Settings | Screen::Help => {
             app.screen = Screen::Typing;
             Action::None
         }
@@ -95,9 +100,10 @@ fn handle_esc(app: &mut App) -> Action {
 fn handle_tab(app: &mut App) -> Action {
     match app.screen {
         Screen::Typing => app.screen = Screen::Settings,
+        Screen::Settings => app.screen = Screen::Help,
+        Screen::Help => app.screen = Screen::Typing,
         Screen::Results => app.screen = Screen::History,
         Screen::History => app.screen = Screen::Settings,
-        Screen::Settings => app.screen = Screen::Typing,
     }
     Action::None
 }
@@ -308,5 +314,118 @@ mod tests {
         app.screen = Screen::Results;
         let action = handle_key(key(KeyCode::Char('r'), KeyModifiers::CONTROL), &mut app);
         assert_eq!(action, Action::Restart, "Ctrl+R must trigger restart");
+    }
+
+    // 11. F1 opens Help from Typing screen.
+    #[test]
+    fn f1_opens_help_from_typing() {
+        let mut app = App::new();
+        let action = handle_key(key(KeyCode::F(1), KeyModifiers::NONE), &mut app);
+        assert_eq!(action, Action::None);
+        assert!(
+            matches!(app.screen, Screen::Help),
+            "F1 must open Help from Typing"
+        );
+    }
+
+    // 12. F1 opens Help from Results screen.
+    #[test]
+    fn f1_opens_help_from_results() {
+        let mut app = App::new();
+        app.screen = Screen::Results;
+        let action = handle_key(key(KeyCode::F(1), KeyModifiers::NONE), &mut app);
+        assert_eq!(action, Action::None);
+        assert!(
+            matches!(app.screen, Screen::Help),
+            "F1 must open Help from Results"
+        );
+    }
+
+    // 13. F1 opens Help from History screen.
+    #[test]
+    fn f1_opens_help_from_history() {
+        let mut app = App::new();
+        app.screen = Screen::History;
+        let action = handle_key(key(KeyCode::F(1), KeyModifiers::NONE), &mut app);
+        assert_eq!(action, Action::None);
+        assert!(
+            matches!(app.screen, Screen::Help),
+            "F1 must open Help from History"
+        );
+    }
+
+    // 14. F1 opens Help from Settings screen.
+    #[test]
+    fn f1_opens_help_from_settings() {
+        let mut app = App::new();
+        app.screen = Screen::Settings;
+        let action = handle_key(key(KeyCode::F(1), KeyModifiers::NONE), &mut app);
+        assert_eq!(action, Action::None);
+        assert!(
+            matches!(app.screen, Screen::Help),
+            "F1 must open Help from Settings"
+        );
+    }
+
+    // 15. Esc from Help returns to Typing.
+    #[test]
+    fn esc_from_help_returns_to_typing() {
+        let mut app = App::new();
+        app.screen = Screen::Help;
+        let action = handle_key(key(KeyCode::Esc, KeyModifiers::NONE), &mut app);
+        assert_eq!(action, Action::None);
+        assert!(
+            matches!(app.screen, Screen::Typing),
+            "Esc from Help must return to Typing"
+        );
+    }
+
+    // 16. Tab cycle includes Help: Typing -> Settings -> Help -> Typing
+    #[test]
+    fn tab_cycle_includes_help() {
+        let mut app = App::new();
+        assert!(matches!(app.screen, Screen::Typing));
+        handle_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut app);
+        assert!(
+            matches!(app.screen, Screen::Settings),
+            "Tab from Typing -> Settings"
+        );
+        handle_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut app);
+        assert!(
+            matches!(app.screen, Screen::Help),
+            "Tab from Settings -> Help"
+        );
+        handle_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut app);
+        assert!(
+            matches!(app.screen, Screen::Typing),
+            "Tab from Help -> Typing"
+        );
+    }
+
+    // 17. Tab cycle from Results -> History -> Settings -> Help -> Typing
+    #[test]
+    fn tab_cycle_from_results_through_help() {
+        let mut app = App::new();
+        app.screen = Screen::Results;
+        handle_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut app);
+        assert!(
+            matches!(app.screen, Screen::History),
+            "Tab from Results -> History"
+        );
+        handle_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut app);
+        assert!(
+            matches!(app.screen, Screen::Settings),
+            "Tab from History -> Settings"
+        );
+        handle_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut app);
+        assert!(
+            matches!(app.screen, Screen::Help),
+            "Tab from Settings -> Help"
+        );
+        handle_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut app);
+        assert!(
+            matches!(app.screen, Screen::Typing),
+            "Tab from Help -> Typing"
+        );
     }
 }
