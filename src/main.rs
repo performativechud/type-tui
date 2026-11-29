@@ -33,7 +33,7 @@ impl TerminalGuard {
             return;
         }
         let mut stdout = io::stdout();
-        queue!(stdout, terminal::LeaveAlternateScreen, cursor::Show,).ok();
+        queue!(stdout, terminal::LeaveAlternateScreen, cursor::Show).ok();
         flush(&mut stdout).ok();
         terminal::disable_raw_mode().ok();
     }
@@ -60,25 +60,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .entries;
 
     'outer: loop {
-        let now = std::time::Instant::now();
-        if let Some(ref start) = app.timer_start {
-            let elapsed = now.duration_since(*start);
-            // For word mode, estimate words typed as space-delimited chunks in typed buffer
-            let words_typed = app
-                .engine
-                .typed
-                .iter()
-                .collect::<String>()
-                .split_whitespace()
-                .count();
-            if app.timer.is_complete(elapsed, words_typed) {
-                finalize_test(&mut app);
-                app.screen = app::Screen::Results;
+        // ── Timer / completion check (runs every frame, no state mutation except finalise) ──
+        if matches!(app.screen, app::Screen::Typing) {
+            if let Some(start) = app.test_start {
+                let elapsed = start.elapsed().as_secs_f64();
+                match &app.settings.mode {
+                    app::Mode::Time(secs) => {
+                        if elapsed >= *secs as f64 {
+                            finalize_test(&mut app);
+                            app.screen = app::Screen::Results;
+                        }
+                    }
+                    app::Mode::Words(target) => {
+                        let words_typed: usize = app
+                            .engine
+                            .typed
+                            .iter()
+                            .collect::<String>()
+                            .split_whitespace()
+                            .count();
+                        if words_typed >= *target as usize {
+                            finalize_test(&mut app);
+                            app.screen = app::Screen::Results;
+                        }
+                    }
+                }
+            } else if !app.engine.typed.is_empty() {
+                // First keystroke ever starts the wall-clock timer.
+                app.test_start = Some(std::time::Instant::now());
             }
-        } else if matches!(app.screen, app::Screen::Typing) && !app.engine.typed.is_empty() {
-            app.timer_start = Some(now);
-            let elapsed = now.duration_since(now);
-            app.timer.start(elapsed);
         }
 
         terminal.draw(|f| render::draw_screen(f, &app))?;
@@ -91,12 +101,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 input::Action::Restart => app.restart(),
                 _ => {}
             }
-            // If first real keypress during typing, start the timer
+            // Re-start timer after restart if we just began typing again.
             if matches!(app.screen, app::Screen::Typing)
-                && app.timer_start.is_none()
+                && app.test_start.is_none()
                 && !app.engine.typed.is_empty()
             {
-                app.timer_start = Some(std::time::Instant::now());
+                app.test_start = Some(std::time::Instant::now());
             }
         }
     }
@@ -114,7 +124,7 @@ fn finalize_test(app: &mut app::App) {
         .filter(|&&s| s == CharStatus::Correct)
         .count();
     let total = engine.typed.len();
-    let elapsed = engine.elapsed_seconds();
+    let elapsed = engine.elapsed_seconds().max(0.001); // avoid div-by-zero on instant completion
     let wpm = crate::stats::wpm(correct, elapsed);
     let accuracy = crate::stats::accuracy(correct, total);
     let mode_str = match &app.settings.mode {

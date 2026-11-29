@@ -46,6 +46,50 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         KeyCode::Tab => handle_tab(app),
         KeyCode::Enter => handle_enter(app),
         KeyCode::Char('r') | KeyCode::Char('R') => Action::Restart,
+        // Number keys in Settings switch test mode.
+        KeyCode::Char('1')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.mode = Mode::Time(15);
+            app.restart();
+            Action::None
+        }
+        KeyCode::Char('2')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.mode = Mode::Time(30);
+            app.restart();
+            Action::None
+        }
+        KeyCode::Char('3')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.mode = Mode::Time(60);
+            app.restart();
+            Action::None
+        }
+        KeyCode::Char('4')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.mode = Mode::Words(25);
+            app.restart();
+            Action::None
+        }
+        KeyCode::Char('5')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.mode = Mode::Words(50);
+            app.restart();
+            Action::None
+        }
+        KeyCode::Char('6')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.mode = Mode::Words(100);
+            app.restart();
+            Action::None
+        }
+        // During Typing screen, digits are treated as normal characters (no mode switch).
         KeyCode::Char(ch) if modifiers == KeyModifiers::NONE => {
             if matches!(app.screen, Screen::Typing) {
                 app.engine.input(ch);
@@ -98,11 +142,12 @@ fn handle_enter(app: &mut App) -> Action {
 }
 
 fn finalize_test(app: &mut App) {
+    use crate::engine::CharStatus;
     let engine = &app.engine;
     let correct = engine
         .statuses
         .iter()
-        .filter(|&&s| s == crate::engine::CharStatus::Correct)
+        .filter(|&&s| s == CharStatus::Correct)
         .count();
     let total = engine.typed.len();
     let elapsed = engine.elapsed_seconds();

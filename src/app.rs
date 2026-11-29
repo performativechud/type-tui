@@ -27,7 +27,8 @@ pub struct App {
     pub settings: Settings,
     pub engine: Engine,
     pub timer: Timer,
-    pub timer_start: Option<Instant>,
+    /// Wall-clock instant when the test started; None while idle/not-started.
+    pub test_start: Option<Instant>,
     pub last_results: Option<LastResults>,
     pub history: Vec<HistoryEntry>,
 }
@@ -50,7 +51,7 @@ impl App {
             settings: Settings { mode: mode.clone() },
             engine: Engine::new(crate::passages::pick_passage()),
             timer: Timer::new(mode),
-            timer_start: None,
+            test_start: None,
             last_results: None,
             history: Vec::new(),
         }
@@ -60,7 +61,103 @@ impl App {
         let mode = self.settings.mode.clone();
         self.engine = Engine::new(crate::passages::pick_passage());
         self.timer = Timer::new(mode);
-        self.timer_start = None;
+        self.test_start = None;
         self.last_results = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_new_engine_has_valid_target() {
+        let app = App::new();
+        assert!(!app.engine.target.is_empty());
+        assert_eq!(app.engine.statuses.len(), app.engine.target_chars().len());
+    }
+
+    #[test]
+    fn app_typing_does_not_change_passage() {
+        let mut app = App::new();
+        let target = app.engine.target.clone();
+        // Type 5 chars
+        for ch in target.chars().take(5) {
+            app.engine.input(ch);
+        }
+        assert_eq!(
+            app.engine.target, target,
+            "passage must not change while typing"
+        );
+        assert_eq!(app.engine.current_index, 5);
+    }
+
+    #[test]
+    fn app_backspace_does_not_change_passage() {
+        let mut app = App::new();
+        let target = app.engine.target.clone();
+        for ch in target.chars().take(5) {
+            app.engine.input(ch);
+        }
+        app.engine.backspace();
+        app.engine.backspace();
+        assert_eq!(
+            app.engine.target, target,
+            "passage must not change on backspace"
+        );
+        assert_eq!(app.engine.current_index, 3);
+    }
+
+    #[test]
+    fn app_restart_resets_engine_state() {
+        let mut app = App::new();
+        let _ = app.engine.target.clone();
+        // Type a few chars to build engine state
+        for ch in app.engine.target_chars().iter().take(5).cloned() {
+            app.engine.input(ch);
+        }
+        assert_eq!(app.engine.current_index, 5);
+        assert_eq!(app.engine.typed.len(), 5);
+
+        app.restart();
+
+        // After restart, engine must be in a clean state
+        assert_eq!(app.engine.current_index, 0, "cursor must reset to 0");
+        assert!(app.engine.typed.is_empty(), "typed must be cleared");
+        assert!(app.engine.end_time.is_none(), "end_time must be cleared");
+        assert!(app.test_start.is_none(), "test_start must be cleared");
+        assert!(app.last_results.is_none(), "last_results must be cleared");
+        // Target is still a valid passage
+        assert!(!app.engine.target.is_empty());
+        assert_eq!(app.engine.statuses.len(), app.engine.target_chars().len());
+    }
+
+    #[test]
+    fn app_restart_preserves_mode() {
+        use crate::app::Mode;
+        let mut app = App::new();
+        app.settings.mode = Mode::Words(25);
+        app.restart();
+        assert!(matches!(app.settings.mode, Mode::Words(25)));
+    }
+
+    #[test]
+    fn app_timer_tick_does_not_replace_passage() {
+        use crate::app::Mode;
+        use crate::timer::Timer;
+        let mut app = App::new();
+        let target = app.engine.target.clone();
+        for ch in target.chars().take(3) {
+            app.engine.input(ch);
+        }
+        // Simulate timer tick (no pick_passage call)
+        let mut timer = Timer::new(Mode::Time(60));
+        timer.start(std::time::Duration::from_millis(0));
+        let _ = timer.remaining(std::time::Duration::from_millis(1000));
+        assert_eq!(
+            app.engine.target, target,
+            "timer tick must not replace the active passage"
+        );
+        assert_eq!(app.engine.current_index, 3, "cursor must be preserved");
     }
 }

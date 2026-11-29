@@ -1,10 +1,13 @@
-use ratatui::Frame;
-use ratatui::layout::{Alignment, Constraint, Direction, Layout};
-use ratatui::style::{Color, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Paragraph};
+//! Rendering layer for type-tui.
+//! Uses ratatui to draw the typing passage, live stats, results, history, and settings screens.
 
-use crate::app::{App, Screen};
+use ratatui::Frame;
+use ratatui::layout::{Alignment, Rect};
+use ratatui::style::{Color, Style};
+use ratatui::text::{Line, Span, Text};
+use ratatui::widgets::{Block, Borders, Paragraph};
+
+use crate::app::{App, Mode, Screen};
 
 const BG_COLOR: Color = Color::Rgb(8, 9, 11);
 const TEXT_COLOR: Color = Color::Rgb(218, 220, 224);
@@ -12,13 +15,14 @@ const UNTYPED_COLOR: Color = Color::Rgb(102, 107, 117);
 const WRONG_COLOR: Color = Color::Rgb(224, 82, 82);
 const ACCENT_COLOR: Color = Color::Rgb(65, 105, 225);
 
-pub fn draw_screen(frame: &mut ratatui::Frame, app: &App) {
-    let size = frame.area();
-    let bg_block = Block::default().style(Style::default().bg(BG_COLOR));
-    frame.render_widget(bg_block, size);
-    let size = frame.area();
-    let bg_block = Block::default().style(Style::default().bg(BG_COLOR));
-    frame.render_widget(bg_block, size);
+/// Maximum column width for the paragraph text block.
+/// Leaves generous margins on either side of the centered text.
+const MAX_P_WIDTH: u16 = 70;
+
+pub fn draw_screen(frame: &mut Frame, app: &App) {
+    // Single background fill — no duplication.
+    let bg = Block::default().style(Style::default().bg(BG_COLOR));
+    frame.render_widget(bg, frame.area());
 
     match app.screen {
         Screen::Typing => render_typing(frame, app),
@@ -28,82 +32,218 @@ pub fn draw_screen(frame: &mut ratatui::Frame, app: &App) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Typing screen
+// ---------------------------------------------------------------------------
+
 fn render_typing(f: &mut Frame, app: &App) {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Percentage(30),
-            Constraint::Percentage(40),
-            Constraint::Percentage(30),
-        ])
-        .split(f.area());
+    let w = f.area();
 
-    let engine = &app.engine;
-    let target_chars = engine.target_chars();
-    let mut spans = Vec::new();
+    // ── Column layout for the passage ────────────────────────────────
+    // We carve a centered block whose width never exceeds MAX_P_WIDTH.
+    // Left margin grows as the terminal widens, keeping everything centred.
+    let p_width = std::cmp::min(w.width.saturating_sub(4), MAX_P_WIDTH);
+    let left_margin = (w.width.saturating_sub(p_width + 2)) / 2;
+    let p_area = Rect::new(left_margin, 3, p_width, 8);
 
-    for (i, &ch) in target_chars.iter().enumerate() {
-        let style = if i < engine.current_index {
-            match engine.statuses[i] {
-                crate::engine::CharStatus::Correct => Style::default().fg(TEXT_COLOR),
-                crate::engine::CharStatus::Incorrect => Style::default().fg(WRONG_COLOR),
-                crate::engine::CharStatus::Untouched => Style::default().fg(UNTYPED_COLOR),
-            }
-        } else if i == engine.current_index {
-            Style::default().fg(ACCENT_COLOR).bg(Color::Rgb(30, 40, 70))
-        } else {
-            Style::default().fg(UNTYPED_COLOR)
-        };
-        spans.push(Span::styled(ch.to_string(), style));
-    }
+    // Build display lines with proper visual cursor feedback.
+    let lines = build_passage_lines(app);
 
-    let p = Paragraph::new(Line::from(spans))
-        .alignment(Alignment::Center)
-        .style(Style::default().bg(BG_COLOR));
-    f.render_widget(p, chunks[1]);
+    // Pass the wrapped text through Paragraph with explicit wrapping enabled
+    // so ratatui won't produce a single overflowing line.
+    let para_text =
+        Text::from(lines.as_slice()).patch_style(Style::default().fg(TEXT_COLOR).bg(BG_COLOR));
+
+    f.render_widget(
+        Paragraph::new(para_text)
+            .alignment(Alignment::Left)
+            .block(Block::default().borders(Borders::NONE)),
+        p_area,
+    );
+
+    // ── Live WPM line beneath the passage ─────────────────────────────
+    let wpm_line = build_wpm_line(app);
+    let wpm_area = Rect::new(left_margin, p_area.bottom().saturating_add(1), p_width, 1);
+    f.render_widget(
+        Paragraph::new(Line::from(vec![Span::styled(
+            wpm_line,
+            Style::default().fg(UNTYPED_COLOR),
+        )]))
+        .alignment(Alignment::Left),
+        wpm_area,
+    );
+
+    // ── Bottom status hint ────────────────────────────────────────────
+    let hint_area = Rect::new(left_margin, w.height.saturating_sub(2), p_width, 1);
+    let hint = match &app.settings.mode {
+        Mode::Time(s) => format!("Time: {}s  ·  Press Esc to quit  ·  R to restart", s),
+        Mode::Words(_) => "Word mode  ·  Press Esc to quit  ·  R to restart".to_string(),
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(vec![Span::styled(
+            hint,
+            Style::default().fg(Color::Rgb(60, 65, 75)),
+        )]))
+        .alignment(Alignment::Left),
+        hint_area,
+    );
 }
 
+/// Pre-wrap the active passage into per-line spans.
+/// Each character keeps its correct/incorrect/untyped colour so that
+/// cursor position and char-level validation stay accurate after wrapping.
+fn build_passage_lines(app: &App) -> Vec<Line<'static>> {
+    use crate::engine::CharStatus;
+    let chars: Vec<char> = app.engine.target.chars().collect();
+    let n = chars.len();
+    let ci = app.engine.current_index;
+    let statuses = &app.engine.statuses;
+
+    // Heuristic char-width budget: assume monospace ≈ 1 char per column.
+    // Split into chunks that fit within the max paragraph width.
+    let wrap_width: usize = std::cmp::min(MAX_P_WIDTH as usize, n);
+    let mut lines: Vec<Line> = Vec::new();
+    let mut remaining = chars.as_slice();
+    let mut char_offset = 0usize;
+
+    while !remaining.is_empty() {
+        let chunk_len = wrap_width.min(remaining.len());
+        let (chunk, rest) = remaining.split_at(chunk_len);
+        let mut spans: Vec<Span> = Vec::new();
+        for (i, &ch) in chunk.iter().enumerate() {
+            let global_idx = char_offset + i;
+            let style = if global_idx < ci {
+                match statuses[global_idx] {
+                    CharStatus::Correct => Style::default().fg(TEXT_COLOR),
+                    CharStatus::Incorrect => Style::default().fg(WRONG_COLOR),
+                    CharStatus::Untouched => Style::default().fg(UNTYPED_COLOR),
+                }
+            } else if global_idx == ci {
+                Style::default().fg(ACCENT_COLOR).bg(Color::Rgb(30, 40, 70))
+            } else {
+                Style::default().fg(UNTYPED_COLOR)
+            };
+            spans.push(Span::styled(ch.to_string(), style));
+        }
+        lines.push(Line::from(spans));
+        remaining = rest;
+        char_offset += chunk_len;
+    }
+
+    lines
+}
+
+fn build_wpm_line(app: &App) -> String {
+    if let Some(start) = app.test_start {
+        let elapsed = start.elapsed().as_secs_f64();
+        let elapsed_clamped = elapsed.max(0.1);
+        let typed_str: String = app.engine.typed.iter().collect();
+        let words_typed = typed_str.split_whitespace().count();
+        // Monkeytype-style: (correct chars / 5) / minutes
+        let corrected_chars = app
+            .engine
+            .statuses
+            .iter()
+            .filter(|&&s| s == crate::engine::CharStatus::Correct)
+            .count();
+        let wpm = if elapsed_clamped > 0.0 {
+            (corrected_chars as f64 / 5.0) / (elapsed_clamped / 60.0)
+        } else {
+            0.0
+        };
+        let accuracy = if !app.engine.typed.is_empty() {
+            let correct = corrected_chars;
+            let total = app.engine.typed.len();
+            (correct as f64 / total as f64) * 100.0
+        } else {
+            0.0
+        };
+        let remaining = match &app.settings.mode {
+            Mode::Time(secs) => secs.saturating_sub(elapsed.ceil() as u32),
+            Mode::Words(target) => {
+                let rem = (*target as usize).saturating_sub(words_typed);
+                rem as u32
+            }
+        };
+        format!(
+            "WPM: {:>5.1}   Acc: {:>5.1}%   ·  {:>3}{}",
+            wpm,
+            accuracy,
+            remaining,
+            if matches!(app.settings.mode, Mode::Time(_)) {
+                "s"
+            } else {
+                "w"
+            }
+        )
+    } else {
+        "Start typing…".to_string()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Results screen
+// ---------------------------------------------------------------------------
+
 fn render_results(f: &mut Frame, app: &App) {
+    let w = f.area();
     let text = if let Some(res) = &app.last_results {
         format!(
-            "Test Complete!\nWPM: {:.1}  |  Accuracy: {:.1}%\n\nPress Enter to restart",
+            "\n\n      WPM: {:.1}\n  Accuracy: {:.1}%\n\n    Enter to restart  ·  Esc to exit",
             res.wpm, res.accuracy
         )
     } else {
-        "No results available.\n\nPress Enter to restart".to_string()
+        "\n\n     No results yet.\n\n    Enter to restart".to_string()
     };
-    let p = Paragraph::new(text)
+    let para = Paragraph::new(text)
         .alignment(Alignment::Center)
-        .style(Style::default().fg(TEXT_COLOR).bg(BG_COLOR));
-    f.render_widget(p, f.area());
+        .style(Style::default().fg(TEXT_COLOR));
+    f.render_widget(para, w);
 }
 
+// ---------------------------------------------------------------------------
+// History screen
+// ---------------------------------------------------------------------------
+
 fn render_history(f: &mut Frame, app: &App) {
-    let mut text = String::from("--- History ---\n\n");
+    let w = f.area();
+    let mut text = String::from("\n  --- Test History ---\n\n");
     if app.history.is_empty() {
-        text.push_str("No test history recorded yet.\n");
+        text.push_str("  No tests recorded yet.\n");
     } else {
-        for entry in app.history.iter().take(5) {
+        for entry in app.history.iter().rev().take(10) {
             text.push_str(&format!(
-                "{} - WPM: {:.1}, Acc: {:.1}%, Mode: {}\n",
-                entry.timestamp, entry.wpm, entry.accuracy, entry.mode
+                "  {:<20}  WPM: {:>5.1}   Acc: {:>5.1}%  {}\n",
+                &entry.timestamp[..19],
+                entry.wpm,
+                entry.accuracy,
+                entry.mode,
             ));
         }
     }
-    text.push_str("\nPress Tab or Esc to return");
-    let p = Paragraph::new(text)
+    text.push_str("\n  Tab to switch · Esc to return");
+    let para = Paragraph::new(text)
         .alignment(Alignment::Center)
-        .style(Style::default().fg(TEXT_COLOR).bg(BG_COLOR));
-    f.render_widget(p, f.area());
+        .style(Style::default().fg(TEXT_COLOR));
+    f.render_widget(para, w);
 }
 
+// ---------------------------------------------------------------------------
+// Settings screen
+// ---------------------------------------------------------------------------
+
 fn render_settings(f: &mut Frame, app: &App) {
-    let text = format!(
-        "--- Settings ---\n\nCurrent Mode: {:?}\n\nPress Tab or Esc to return",
-        app.settings.mode
-    );
-    let p = Paragraph::new(text)
+    let w = f.area();
+    let text = match &app.settings.mode {
+        Mode::Time(s) => format!(
+            "\n  --- Settings ---\n\n  Current mode: Time ({s}s)\n\n  [1] 15s  ·  [2] 30s  ·  [3] 60s\n  [4] 25 words  ·  [5] 50 words  ·  [6] 100 words\n\n  Tab to switch · Esc to return"
+        ),
+        Mode::Words(wd) => format!(
+            "\n  --- Settings ---\n\n  Current mode: Words ({wd})\n\n  [1] 15s  ·  [2] 30s  ·  [3] 60s\n  [4] 25 words  ·  [5] 50 words  ·  [6] 100 words\n\n  Tab to switch · Esc to return"
+        ),
+    };
+    let para = Paragraph::new(text)
         .alignment(Alignment::Center)
-        .style(Style::default().fg(TEXT_COLOR).bg(BG_COLOR));
-    f.render_widget(p, f.area());
+        .style(Style::default().fg(TEXT_COLOR));
+    f.render_widget(para, w);
 }

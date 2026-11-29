@@ -18,6 +18,7 @@ impl Timer {
 
     /// Starts the timer if not already running. Accepts a wall timestamp
     /// instead of calling `Instant::now()` so tests can inject fake time.
+    #[allow(dead_code)]
     pub fn start(&mut self, now: Duration) {
         if self.started_at.is_none() {
             self.started_at = Some(now);
@@ -43,6 +44,7 @@ impl Timer {
     }
 
     /// Whether the test is complete given the number of words typed so far.
+    #[allow(dead_code)]
     pub fn is_complete(&self, now: Duration, words_typed: usize) -> bool {
         let start = match self.started_at {
             Some(s) => s,
