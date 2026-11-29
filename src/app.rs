@@ -1,4 +1,4 @@
-use crate::{engine::Engine, history::HistoryEntry, timer::Timer};
+use crate::{config::Config, engine::Engine, history::HistoryEntry, timer::Timer};
 use std::time::Instant;
 
 #[derive(Clone, Debug)]
@@ -46,7 +46,8 @@ pub struct LastResults {
 
 impl App {
     pub fn new() -> Self {
-        let mode = Mode::Time(60);
+        let cfg = Config::load();
+        let mode = cfg.get_mode();
         Self {
             screen: Screen::Typing,
             settings: Settings { mode: mode.clone() },
@@ -64,6 +65,26 @@ impl App {
         self.timer = Timer::new(mode);
         self.test_start = None;
         self.last_results = None;
+    }
+
+    /// Persist current settings to the config file on disk.
+    pub fn save_config(&self) {
+        let mode_str = match &self.settings.mode {
+            Mode::Time(_) => "time",
+            Mode::Words(_) => "words",
+        };
+        let (duration, word_count) = match &self.settings.mode {
+            Mode::Time(d) => (*d, 0),
+            Mode::Words(w) => (0, *w),
+        };
+        let cfg = Config {
+            mode: mode_str.to_string(),
+            duration,
+            word_count,
+            theme: "default".to_string(),
+            custom_passage: "".to_string(),
+        };
+        let _ = cfg.save();
     }
 }
 

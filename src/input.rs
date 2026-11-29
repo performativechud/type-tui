@@ -29,6 +29,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         {
             app.settings.mode = Mode::Time(15);
             app.restart();
+            app.save_config();
             Action::None
         }
         KeyCode::Char('2')
@@ -36,6 +37,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         {
             app.settings.mode = Mode::Time(30);
             app.restart();
+            app.save_config();
             Action::None
         }
         KeyCode::Char('3')
@@ -43,6 +45,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         {
             app.settings.mode = Mode::Time(60);
             app.restart();
+            app.save_config();
             Action::None
         }
         KeyCode::Char('4')
@@ -50,6 +53,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         {
             app.settings.mode = Mode::Words(25);
             app.restart();
+            app.save_config();
             Action::None
         }
         KeyCode::Char('5')
@@ -57,6 +61,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         {
             app.settings.mode = Mode::Words(50);
             app.restart();
+            app.save_config();
             Action::None
         }
         KeyCode::Char('6')
@@ -121,6 +126,7 @@ fn handle_enter(app: &mut App) -> Action {
         }
         Screen::Results => {
             app.restart();
+            app.save_config();
             app.screen = Screen::Typing;
         }
         _ => {}
