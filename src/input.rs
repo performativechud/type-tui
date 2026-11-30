@@ -15,6 +15,8 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         KeyCode::Char('c') if modifiers == KeyModifiers::CONTROL => Action::Quit,
         // Ctrl+R restarts — does not conflict with typing 'r'/'R'.
         KeyCode::Char('r') if modifiers == KeyModifiers::CONTROL => Action::Restart,
+        // Shift+R restarts — does not conflict with typing 'r'/'R'.
+        KeyCode::Char('r') if modifiers == KeyModifiers::SHIFT => Action::Restart,
         // F1 opens Help from any screen.
         KeyCode::F(1) => {
             app.screen = Screen::Help;
@@ -320,6 +322,15 @@ mod tests {
         app.screen = Screen::Results;
         let action = handle_key(key(KeyCode::Char('r'), KeyModifiers::CONTROL), &mut app);
         assert_eq!(action, Action::Restart, "Ctrl+R must trigger restart");
+    }
+
+    // 10b. Restart works through Shift+R outside normal typing.
+    #[test]
+    fn shift_r_triggers_restart() {
+        let mut app = App::new();
+        app.screen = Screen::Results;
+        let action = handle_key(key(KeyCode::Char('r'), KeyModifiers::SHIFT), &mut app);
+        assert_eq!(action, Action::Restart, "Shift+R must trigger restart");
     }
 
     // 11. F1 opens Help from Typing screen.

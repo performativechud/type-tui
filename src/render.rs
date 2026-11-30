@@ -402,7 +402,7 @@ fn render_help(f: &mut Frame, _app: &App) {
             Style::default().fg(TEXT_COLOR),
         )]),
         Line::from(vec![Span::styled(
-            "  Ctrl+R               Restart test (any screen)\n",
+            "  Ctrl+R / Shift+R     Restart test (any screen)\n",
             Style::default().fg(TEXT_COLOR),
         )]),
         Line::from(vec![Span::styled(
