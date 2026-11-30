@@ -18,7 +18,7 @@ A minimalist, offline-first, Rust-based terminal typing test inspired by Monkeyt
 ### One-liner (recommended)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/performativechud/type-tui/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/performativechud/type-tui/master/scripts/install.sh | bash
 ```
 
 This clones the repo, builds the release binary, and installs to `~/.local/bin/type-tui`.

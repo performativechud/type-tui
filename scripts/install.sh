@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # type-tui installer
-# Usage: curl -fsSL https://raw.githubusercontent.com/performativechud/type-tui/main/scripts/install.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/performativechud/type-tui/master/scripts/install.sh | bash
 
 set -euo pipefail
 
