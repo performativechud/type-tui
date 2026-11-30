@@ -76,13 +76,11 @@ impl Config {
             Err(_) => return Self::default(),
         };
 
-        match toml::from_str(&content) {
-            Ok(cfg) => cfg,
-            Err(_) => Self::default(),
-        }
+        toml::from_str(&content).unwrap_or_default()
     }
 
     /// Load config from a specific path, or return defaults if missing/invalid.
+    #[allow(dead_code)]
     pub fn load_from(path: &Path) -> Self {
         if !path.exists() {
             return Self::default();
@@ -93,13 +91,11 @@ impl Config {
             Err(_) => return Self::default(),
         };
 
-        match toml::from_str(&content) {
-            Ok(cfg) => cfg,
-            Err(_) => Self::default(),
-        }
+        toml::from_str(&content).unwrap_or_default()
     }
 
     /// Save config to a specific path, creating parent directories if needed.
+    #[allow(dead_code)]
     pub fn save_to(&self, path: &Path) -> Result<(), std::io::Error> {
         let path = path.to_path_buf();
         if let Some(parent) = path.parent() {
@@ -147,8 +143,7 @@ mod tests {
         F: FnOnce(&std::path::Path),
     {
         let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let temp_dir =
-            std::path::PathBuf::from(env::temp_dir()).join(format!("type-tui-test-{}", n));
+        let temp_dir = env::temp_dir().join(format!("type-tui-test-{}", n));
         fs::create_dir_all(&temp_dir).unwrap();
         // Override XDG_CONFIG_HOME for this test
         unsafe { env::set_var("XDG_CONFIG_HOME", &temp_dir) };
@@ -178,14 +173,16 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn save_and_load_roundtrip() {
         with_temp_config_dir(|dir| {
-            let mut cfg = Config::default();
-            cfg.mode = "words".to_string();
-            cfg.duration = 45;
-            cfg.word_count = 100;
-            cfg.theme = "catppuccin".to_string();
-            cfg.custom_passage = "/home/user/passage.txt".to_string();
+            let cfg = Config {
+                mode: "words".to_string(),
+                duration: 45,
+                word_count: 100,
+                theme: "catppuccin".to_string(),
+                custom_passage: "/home/user/passage.txt".to_string(),
+            };
 
             let config_file = dir.join("type-tui").join("config.toml");
             cfg.save_to(&config_file).unwrap();
@@ -233,13 +230,18 @@ mod tests {
 
     #[test]
     fn get_mode_returns_correct_enum() {
-        let mut cfg = Config::default();
-        cfg.mode = "time".to_string();
-        cfg.duration = 60;
+        let cfg = Config {
+            mode: "time".to_string(),
+            duration: 60,
+            ..Default::default()
+        };
         assert!(matches!(cfg.get_mode(), crate::app::Mode::Time(60)));
 
-        cfg.mode = "words".to_string();
-        cfg.word_count = 25;
+        let cfg = Config {
+            mode: "words".to_string(),
+            word_count: 25,
+            ..Default::default()
+        };
         assert!(matches!(cfg.get_mode(), crate::app::Mode::Words(25)));
     }
 }

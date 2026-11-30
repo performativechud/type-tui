@@ -25,6 +25,8 @@ const PASSAGES: &[&str] = &[
     "The grandmother's kitchen was a place where time moved slowly, measured in the rise of bread and the simmer of soup. Wooden chairs scraped softly against the tile floor, and the clock on the wall ticked a patient, unhurried rhythm that seemed to match the easy pace of the afternoons spent there.",
 ];
 
+static PICK_COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 pub fn pick_passage() -> String {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
@@ -34,8 +36,10 @@ pub fn pick_passage() -> String {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_millis();
+    let salt = PICK_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut hasher = DefaultHasher::new();
     millis.hash(&mut hasher);
+    salt.hash(&mut hasher);
     let index = hasher.finish() as usize % PASSAGES.len();
     PASSAGES[index].to_string()
 }

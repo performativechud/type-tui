@@ -60,6 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_default()
         .entries;
     let _ = std::fs::create_dir_all(&data_dir);
+    let custom_passage = app.settings.custom_passage.clone();
 
     'outer: loop {
         // ── Timer / completion check (runs every frame, no state mutation except finalise) ──
@@ -73,21 +74,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             app.screen = app::Screen::Results;
                         } else if app.engine.is_complete() {
                             // Passage finished early — load the next one, keep the clock running.
-                            app.engine =
-                                crate::engine::Engine::new(crate::passages::pick_passage());
+                            app.engine = crate::engine::Engine::new(app::App::fresh_passage(
+                                &custom_passage,
+                            ));
                         }
                     }
                     app::Mode::Words(target) => {
-                        let words_typed: usize = app
+                        let passage_words: usize = app
                             .engine
                             .typed
                             .iter()
                             .collect::<String>()
                             .split_whitespace()
                             .count();
-                        if words_typed >= *target as usize {
+                        let total_words = app.words_before_passage + passage_words;
+                        if total_words >= *target as usize {
                             finalize_test(&mut app, &data_dir);
                             app.screen = app::Screen::Results;
+                        } else if app.engine.is_complete() {
+                            // Passage finished early — load the next one, keep counting.
+                            app.words_before_passage += passage_words;
+                            app.engine = crate::engine::Engine::new(app::App::fresh_passage(
+                                &custom_passage,
+                            ));
                         }
                     }
                 }
@@ -130,7 +139,11 @@ fn finalize_test(app: &mut app::App, data_dir: &str) {
         .filter(|&&s| s == CharStatus::Correct)
         .count();
     let total = engine.typed.len();
-    let elapsed = engine.elapsed_seconds().max(0.001); // avoid div-by-zero on instant completion
+    let elapsed = app
+        .test_start
+        .map(|s| s.elapsed().as_secs_f64())
+        .unwrap_or_else(|| engine.elapsed_seconds())
+        .max(0.001); // avoid div-by-zero on instant completion
     let wpm = crate::stats::wpm(correct, elapsed);
     let accuracy = crate::stats::accuracy(correct, total);
     let mode_str = match &app.settings.mode {

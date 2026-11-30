@@ -65,9 +65,8 @@ impl Engine {
     }
 
     pub fn elapsed_seconds(&self) -> f64 {
-        let start = match self.start_time {
-            Some(t) => t,
-            None => std::time::Instant::now(),
+        let Some(start) = self.start_time else {
+            return 0.0;
         };
         let end = self.end_time.unwrap_or_else(std::time::Instant::now);
         end.duration_since(start).as_secs_f64()
@@ -231,7 +230,7 @@ mod tests {
     fn target_chars_count_matches_length() {
         let target = "Hello, world!";
         let engine = Engine::new(target.to_string());
-        assert_eq!(engine.target_chars().len(), target.len());
-        assert_eq!(engine.statuses.len(), target.len());
+        assert_eq!(engine.target_chars().len(), target.chars().count());
+        assert_eq!(engine.statuses.len(), target.chars().count());
     }
 }

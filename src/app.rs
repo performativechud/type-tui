@@ -20,6 +20,8 @@ pub enum Mode {
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub mode: Mode,
+    /// Optional path to a custom passage file. Empty = use bundled passages.
+    pub custom_passage: String,
 }
 
 #[derive(Debug)]
@@ -32,6 +34,8 @@ pub struct App {
     pub test_start: Option<Instant>,
     pub last_results: Option<LastResults>,
     pub history: Vec<HistoryEntry>,
+    /// Cumulative word count across passages in word mode (for auto-advance)
+    pub words_before_passage: usize,
 }
 
 #[derive(Debug)]
@@ -48,23 +52,30 @@ impl App {
     pub fn new() -> Self {
         let cfg = Config::load();
         let mode = cfg.get_mode();
+        let custom_passage = cfg.custom_passage.clone();
         Self {
             screen: Screen::Typing,
-            settings: Settings { mode: mode.clone() },
-            engine: Engine::new(crate::passages::pick_passage()),
+            settings: Settings {
+                mode: mode.clone(),
+                custom_passage: custom_passage.clone(),
+            },
+            engine: Engine::new(Self::fresh_passage(&custom_passage)),
             timer: Timer::new(mode),
             test_start: None,
             last_results: None,
             history: Vec::new(),
+            words_before_passage: 0,
         }
     }
 
     pub fn restart(&mut self) {
         let mode = self.settings.mode.clone();
-        self.engine = Engine::new(crate::passages::pick_passage());
+        let custom_passage = self.settings.custom_passage.clone();
+        self.engine = Engine::new(Self::fresh_passage(&custom_passage));
         self.timer = Timer::new(mode);
         self.test_start = None;
         self.last_results = None;
+        self.words_before_passage = 0;
     }
 
     /// Persist current settings to the config file on disk.
@@ -77,14 +88,30 @@ impl App {
             Mode::Time(d) => (*d, 0),
             Mode::Words(w) => (0, *w),
         };
+        let cfg = Config::load();
         let cfg = Config {
             mode: mode_str.to_string(),
             duration,
             word_count,
-            theme: "default".to_string(),
-            custom_passage: "".to_string(),
+            theme: cfg.theme,                   // preserve existing theme
+            custom_passage: cfg.custom_passage, // preserve custom passage
         };
         let _ = cfg.save();
+    }
+
+    #[allow(clippy::collapsible_if)]
+    pub fn fresh_passage(custom_passage: &str) -> String {
+        if !custom_passage.is_empty()
+            && let Ok(text) = std::fs::read_to_string(custom_passage)
+        {
+            if let Some(first_line) = text.lines().next() {
+                let t = first_line.trim();
+                if !t.is_empty() {
+                    return t.to_string();
+                }
+            }
+        }
+        crate::passages::pick_passage()
     }
 }
 
@@ -135,8 +162,8 @@ mod tests {
         let mut app = App::new();
         let _ = app.engine.target.clone();
         // Type a few chars to build engine state
-        for ch in app.engine.target_chars().iter().take(5).cloned() {
-            app.engine.input(ch);
+        for ch in app.engine.target_chars().iter().take(5) {
+            app.engine.input(*ch);
         }
         assert_eq!(app.engine.current_index, 5);
         assert_eq!(app.engine.typed.len(), 5);

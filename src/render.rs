@@ -95,14 +95,14 @@ fn render_typing(f: &mut Frame, app: &App) {
 /// cursor position and char-level validation stay accurate after wrapping.
 fn build_passage_lines(app: &App) -> Vec<Line<'static>> {
     let target = &app.engine.target;
-    let n = target.len();
+    let chars: Vec<char> = target.chars().collect();
+    let n = chars.len();
     let ci = app.engine.current_index;
     let statuses = &app.engine.statuses;
 
     let wrap_width: usize = std::cmp::min(MAX_P_WIDTH as usize, n.max(1));
 
     // Build word boundaries (char-index ranges) so we wrap at spaces.
-    let chars: Vec<char> = target.chars().collect();
     let mut words: Vec<(usize, usize)> = Vec::new();
     let mut i = 0usize;
     while i < chars.len() {
@@ -331,13 +331,11 @@ fn render_history(f: &mut Frame, app: &App) {
         )]));
     } else {
         for entry in app.history.iter().rev().take(8) {
+            let ts: String = entry.timestamp.chars().take(19).collect();
             lines.push(Line::from(vec![Span::styled(
                 format!(
                     "  {:<20}  WPM: {:>5.1}   Acc: {:>5.1}%  {}\n",
-                    &entry.timestamp[..19],
-                    entry.wpm,
-                    entry.accuracy,
-                    entry.mode,
+                    ts, entry.wpm, entry.accuracy, entry.mode,
                 ),
                 Style::default().fg(TEXT_COLOR),
             )]));
