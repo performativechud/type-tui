@@ -38,6 +38,11 @@ jobs:
           name: ${{ matrix.binary }}-${{ matrix.target }}
           path: target/${{ matrix.target }}/release/${{ matrix.binary }}
 
+      - name: Upload binary with target name for release
+        run: |
+          cp target/${{ matrix.target }}/release/${{ matrix.binary }} ${{ matrix.binary }}-${{ matrix.target }}
+          echo "UPLOAD_NAME=${{ matrix.binary }}-${{ matrix.target }}" >> $GITHUB_ENV
+
   release:
     name: Create Release
     needs: build
@@ -50,10 +55,21 @@ jobs:
       - name: Display structure
         run: ls -R dist
 
+      - name: Rename artifacts for release
+        run: |
+          for dir in dist/*/; do
+            for file in "$dir"/*; do
+              if [[ -f "$file" ]]; then
+                cp "$file" "dist/$(basename "$file")"
+              fi
+            done
+          done
+          ls -la dist/
+
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/**/*
+          files: dist/*
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

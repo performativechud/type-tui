@@ -48,8 +48,8 @@ if [[ -z "${VERSION}" ]]; then
         exit 1
     fi
 else
-    # Download pre-built binary
-    ASSET_NAME="${BINARY}-${TARGET}"
+    # Download pre-built binary (asset name is just the binary name, not target-specific)
+    ASSET_NAME="${BINARY}"
     DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET_NAME}"
 
     echo "Downloading ${DOWNLOAD_URL}..."
