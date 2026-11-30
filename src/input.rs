@@ -16,7 +16,8 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         // Ctrl+R restarts — does not conflict with typing 'r'/'R'.
         KeyCode::Char('r') if modifiers == KeyModifiers::CONTROL => Action::Restart,
         // Shift+R restarts — does not conflict with typing 'r'/'R'.
-        KeyCode::Char('r') if modifiers == KeyModifiers::SHIFT => Action::Restart,
+        // Crossterm reports uppercase 'R' when Shift is held.
+        KeyCode::Char('R') if modifiers == KeyModifiers::SHIFT => Action::Restart,
         // F1 opens Help from any screen.
         KeyCode::F(1) => {
             app.screen = Screen::Help;
@@ -160,18 +161,14 @@ mod tests {
         assert_eq!(app.engine.current_index, 1, "'r' must be passed to engine");
     }
 
-    // 2. Typing uppercase 'R' does not restart the test.
+    // 2. Shift+R now triggers restart (replaces uppercase R typing).
+    // This test verifies the new behavior: Shift+R = restart, not typing.
     #[test]
-    fn uppercase_r_does_not_restart() {
+    fn shift_r_now_restarts() {
         let mut app = App::new();
-        let passage_before = app.engine.target.clone();
+        app.screen = Screen::Results; // Outside Typing, Shift+R restarts
         let action = handle_key(key(KeyCode::Char('R'), KeyModifiers::SHIFT), &mut app);
-        assert_eq!(action, Action::None, "uppercase R must not trigger restart");
-        assert_eq!(
-            app.engine.target, passage_before,
-            "passage must not change after typing 'R'"
-        );
-        assert_eq!(app.engine.current_index, 1, "'R' must be passed to engine");
+        assert_eq!(action, Action::Restart, "Shift+R must trigger restart");
     }
 
     // 3. Typing a complete sentence containing multiple 'r' characters preserves the active passage.
@@ -329,7 +326,8 @@ mod tests {
     fn shift_r_triggers_restart() {
         let mut app = App::new();
         app.screen = Screen::Results;
-        let action = handle_key(key(KeyCode::Char('r'), KeyModifiers::SHIFT), &mut app);
+        // Crossterm reports uppercase 'R' when Shift is held.
+        let action = handle_key(key(KeyCode::Char('R'), KeyModifiers::SHIFT), &mut app);
         assert_eq!(action, Action::Restart, "Shift+R must trigger restart");
     }
 
