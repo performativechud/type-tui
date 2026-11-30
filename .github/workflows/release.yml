@@ -30,18 +30,16 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Build release
-        run: cargo build --release --target ${{ matrix.target }}
+        run: |
+          cargo build --release --target ${{ matrix.target }}
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/${{ matrix.binary }} dist/${{ matrix.binary }}-${{ matrix.target }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.binary }}-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/${{ matrix.binary }}
-
-      - name: Upload binary with target name for release
-        run: |
-          cp target/${{ matrix.target }}/release/${{ matrix.binary }} ${{ matrix.binary }}-${{ matrix.target }}
-          echo "UPLOAD_NAME=${{ matrix.binary }}-${{ matrix.target }}" >> $GITHUB_ENV
+          path: dist
 
   release:
     name: Create Release
@@ -49,27 +47,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
-        with:
-          path: dist
 
       - name: Display structure
-        run: ls -R dist
-
-      - name: Rename artifacts for release
-        run: |
-          for dir in dist/*/; do
-            for file in "$dir"/*; do
-              if [[ -f "$file" ]]; then
-                cp "$file" "dist/$(basename "$file")"
-              fi
-            done
-          done
-          ls -la dist/
+        run: ls -R
 
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: 'type-tui-*'
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
