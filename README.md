@@ -15,7 +15,15 @@ A minimalist, offline-first, Rust-based terminal typing test inspired by Monkeyt
 
 ## Installation
 
-### From source (recommended)
+### One-liner (recommended)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/performativechud/type-tui/main/scripts/install.sh | bash
+```
+
+This clones the repo, builds the release binary, and installs to `~/.local/bin/type-tui`.
+
+### From source
 
 ```bash
 # Prerequisites: Rust toolchain (rustc, cargo)
@@ -51,6 +59,8 @@ Run `type-tui` from any terminal.
 | `Backspace` | Correct a mistake |
 | `Enter` | Restart test (from Results) |
 | `R` | Restart test |
+| `Shift+R` | Restart test (any screen) |
+| `Ctrl+R` | Restart test (any screen) |
 | `Tab` | Cycle screens: Typing → Settings → Help → Typing / Results → History → Settings → Help → Typing |
 | `Esc` | Exit (from Typing) or return to Typing (from other screens) |
 | `Ctrl+C` | Exit |
@@ -121,7 +131,7 @@ src/
 ## Development
 
 ```bash
-cargo test              # 36 unit tests
+cargo test              # 60 unit tests
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo build --release
