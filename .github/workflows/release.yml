@@ -18,28 +18,47 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             binary: type-tui
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            binary: type-tui
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            binary: type-tui
           - os: macos-latest
             target: aarch64-apple-darwin
             binary: type-tui
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            binary: type-tui.exe
+          - os: windows-latest
+            target: aarch64-pc-windows-msvc
+            binary: type-tui.exe
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
-      - name: Build release
-        run: |
-          cargo build --release --target ${{ matrix.target }}
-          mkdir -p dist
-          cp target/${{ matrix.target }}/release/${{ matrix.binary }} dist/${{ matrix.binary }}-${{ matrix.target }}
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Upload artifact
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.binary }}-${{ matrix.target }}
-          path: dist
+          path: target/${{ matrix.target }}/release/${{ matrix.binary }}
 
   release:
     name: Create Release
@@ -47,14 +66,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
 
-      - name: Display structure
-        run: ls -R
-
-      - name: Create release
+      - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: 'type-tui-*/*'
+          files: |
+            artifacts/*/type-tui*
           generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

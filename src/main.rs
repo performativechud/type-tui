@@ -53,10 +53,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     terminal.clear()?;
 
     let mut app = app::App::new();
-    let data_dir = std::env::var("XDG_DATA_HOME")
-        .unwrap_or_else(|_| format!("{}/.local/share", std::env::var("HOME").unwrap_or_default()))
-        + "/type-tui";
-    app.history = history::History::load(data_dir.as_str())
+    let data_dir = dirs::data_dir()
+        .map(|d| d.join("type-tui"))
+        .unwrap_or_else(|| std::path::PathBuf::from(".").join("type-tui"));
+    app.history = history::History::load(&data_dir)
         .unwrap_or_default()
         .entries;
     let _ = std::fs::create_dir_all(&data_dir);
@@ -130,7 +130,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn finalize_test(app: &mut app::App, data_dir: &str) {
+fn finalize_test(app: &mut app::App, data_dir: &std::path::Path) {
     use crate::engine::CharStatus;
     let engine = &app.engine;
     let correct = engine
@@ -178,7 +178,7 @@ fn finalize_test(app: &mut app::App, data_dir: &str) {
     let history = crate::history::History {
         entries: app.history.clone(),
     };
-    let _ = history.save(data_dir);
+    let _ = history.save(&data_dir);
 }
 
 fn flush(w: &mut impl io::Write) -> io::Result<()> {
