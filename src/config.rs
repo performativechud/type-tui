@@ -76,7 +76,13 @@ impl Config {
             Err(_) => return Self::default(),
         };
 
-        toml::from_str(&content).unwrap_or_default()
+        match toml::from_str(&content) {
+            Ok(cfg) => cfg,
+            Err(e) => {
+                eprintln!("Warning: Failed to parse config file at {}: {}. Using defaults.", path.display(), e);
+                Self::default()
+            }
+        }
     }
 
     /// Load config from a specific path, or return defaults if missing/invalid.
@@ -91,7 +97,13 @@ impl Config {
             Err(_) => return Self::default(),
         };
 
-        toml::from_str(&content).unwrap_or_default()
+        match toml::from_str(&content) {
+            Ok(cfg) => cfg,
+            Err(e) => {
+                eprintln!("Warning: Failed to parse config file at {}: {}. Using defaults.", path.display(), e);
+                Self::default()
+            }
+        }
     }
 
     /// Save config to a specific path, creating parent directories if needed.

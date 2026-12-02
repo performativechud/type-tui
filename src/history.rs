@@ -27,7 +27,13 @@ impl History {
         }
         let content = fs::read_to_string(&file_path)
             .map_err(|e| format!("Failed to read history file: {e}"))?;
-        let history: History = serde_json::from_str(&content).unwrap_or_default();
+        let history: History = match serde_json::from_str(&content) {
+            Ok(h) => h,
+            Err(e) => {
+                eprintln!("Warning: Failed to parse history file at {}: {}. Using empty history.", file_path.display(), e);
+                Self::default()
+            }
+        };
         Ok(history)
     }
 

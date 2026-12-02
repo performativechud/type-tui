@@ -178,7 +178,7 @@ fn finalize_test(app: &mut app::App, data_dir: &std::path::Path) {
     let history = crate::history::History {
         entries: app.history.clone(),
     };
-    let _ = history.save(&data_dir);
+    let _ = history.save(data_dir);
 }
 
 fn flush(w: &mut impl io::Write) -> io::Result<()> {
