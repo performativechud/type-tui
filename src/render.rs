@@ -246,6 +246,18 @@ fn render_results(f: &mut Frame, app: &App, theme: &Theme) {
                 Style::default().fg(theme.accent.to_ratatui()),
             )]),
             Line::from(vec![Span::styled(
+                format!("  Raw WPM: {:.1}\n", res.raw_wpm),
+                Style::default().fg(theme.text.to_ratatui()),
+            )]),
+            Line::from(vec![Span::styled(
+                format!("  Consistency: {:.1}%\n", res.consistency),
+                Style::default().fg(theme.text.to_ratatui()),
+            )]),
+            Line::from(vec![Span::styled(
+                format!("  Burst WPM: {:.1}\n", res.burst_wpm),
+                Style::default().fg(theme.text.to_ratatui()),
+            )]),
+            Line::from(vec![Span::styled(
                 format!("  Accuracy: {:.1}%\n", res.accuracy),
                 Style::default().fg(theme.text.to_ratatui()),
             )]),

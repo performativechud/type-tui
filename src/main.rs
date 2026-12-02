@@ -145,6 +145,9 @@ fn finalize_test(app: &mut app::App, data_dir: &std::path::Path) {
         .unwrap_or_else(|| engine.elapsed_seconds())
         .max(0.001); // avoid div-by-zero on instant completion
     let wpm = crate::stats::wpm(correct, elapsed);
+    let raw_wpm = crate::stats::raw_wpm(total, elapsed);
+    let consistency = crate::stats::consistency(&engine.keystroke_times);
+    let burst_wpm = crate::stats::burst_wpm(&engine.keystroke_times);
     let accuracy = crate::stats::accuracy(correct, total);
     let mode_str = match &app.settings.mode {
         app::Mode::Time(d) => format!("Time({d})"),
@@ -153,6 +156,9 @@ fn finalize_test(app: &mut app::App, data_dir: &std::path::Path) {
     app.last_results = Some(crate::app::LastResults {
         wpm,
         accuracy,
+        raw_wpm,
+        consistency,
+        burst_wpm,
         correct_chars: correct,
         total_typed: total,
     });

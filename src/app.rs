@@ -44,6 +44,9 @@ pub struct App {
 pub struct LastResults {
     pub wpm: f64,
     pub accuracy: f64,
+    pub raw_wpm: f64,
+    pub consistency: f64,
+    pub burst_wpm: f64,
     #[expect(dead_code)]
     pub correct_chars: usize,
     #[expect(dead_code)]

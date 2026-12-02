@@ -13,6 +13,8 @@ pub struct Engine {
     pub current_index: usize,
     pub start_time: Option<std::time::Instant>,
     pub end_time: Option<std::time::Instant>,
+    /// Timestamp for each keystroke (including backspaces), used for consistency/burst metrics.
+    pub keystroke_times: Vec<std::time::Instant>,
 }
 
 impl Engine {
@@ -25,6 +27,7 @@ impl Engine {
             current_index: 0,
             start_time: None,
             end_time: None,
+            keystroke_times: Vec::new(),
         }
     }
 
@@ -36,6 +39,8 @@ impl Engine {
         if self.start_time.is_none() {
             self.start_time = Some(std::time::Instant::now());
         }
+        // Record timestamp for each keystroke (used for consistency/burst metrics)
+        self.keystroke_times.push(std::time::Instant::now());
         let tc = self.target_chars();
         if self.current_index < tc.len() {
             self.typed.push(ch);
@@ -57,6 +62,8 @@ impl Engine {
             self.typed.pop();
             self.statuses[self.current_index] = CharStatus::Untouched;
             self.end_time = None;
+            // Record timestamp for backspace as well (it's a keystroke)
+            self.keystroke_times.push(std::time::Instant::now());
         }
     }
 
