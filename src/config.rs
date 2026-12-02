@@ -6,6 +6,115 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+/// A color theme for the TUI.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Theme {
+    /// Background color (nearly black)
+    pub bg: Color,
+    /// Normal text color
+    pub text: Color,
+    /// Untyped characters color
+    pub untyped: Color,
+    /// Wrong characters color
+    pub wrong: Color,
+    /// Accent color (cursor, selected/focus only)
+    pub accent: Color,
+}
+
+/// RGB color for serialization.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Color {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+impl Color {
+    pub const fn new(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b }
+    }
+
+    pub fn to_ratatui(&self) -> ratatui::style::Color {
+        ratatui::style::Color::Rgb(self.r, self.g, self.b)
+    }
+}
+
+/// Built-in theme presets.
+pub fn builtin_themes() -> std::collections::HashMap<String, Theme> {
+    use std::collections::HashMap;
+    let mut themes = HashMap::new();
+
+    // Default theme (current colors)
+    themes.insert(
+        "default".to_string(),
+        Theme {
+            bg: Color::new(8, 9, 11),           // #08090B
+            text: Color::new(218, 220, 224),    // #DADCE0
+            untyped: Color::new(102, 107, 117), // #666B75
+            wrong: Color::new(224, 82, 82),     // #E05252
+            accent: Color::new(65, 105, 225),   // #4169E1 (Royal Blue)
+        },
+    );
+
+    // Catppuccin Mocha
+    themes.insert(
+        "catppuccin".to_string(),
+        Theme {
+            bg: Color::new(30, 30, 46),         // #1E1E2E
+            text: Color::new(205, 214, 244),    // #CDD6F4
+            untyped: Color::new(108, 112, 134), // #6C7086
+            wrong: Color::new(243, 139, 168),   // #F38BA8
+            accent: Color::new(137, 180, 250),  // #89B4FA (Blue)
+        },
+    );
+
+    // Monokai
+    themes.insert(
+        "monokai".to_string(),
+        Theme {
+            bg: Color::new(39, 40, 34),         // #272822
+            text: Color::new(248, 248, 242),    // #F8F8F2
+            untyped: Color::new(117, 113, 94),  // #75715E
+            wrong: Color::new(249, 38, 114),    // #F92672
+            accent: Color::new(102, 217, 239),  // #66D9EF (Cyan)
+        },
+    );
+
+    // Dracula
+    themes.insert(
+        "dracula".to_string(),
+        Theme {
+            bg: Color::new(40, 42, 54),         // #282A36
+            text: Color::new(248, 248, 242),    // #F8F8F2
+            untyped: Color::new(98, 114, 164),  // #6272A4
+            wrong: Color::new(255, 85, 85),     // #FF5555
+            accent: Color::new(189, 147, 249),  // #BD93F9 (Purple)
+        },
+    );
+
+    // Nord
+    themes.insert(
+        "nord".to_string(),
+        Theme {
+            bg: Color::new(46, 52, 64),         // #2E3440
+            text: Color::new(216, 222, 233),    // #D8DEE9
+            untyped: Color::new(76, 86, 106),   // #4C566A
+            wrong: Color::new(191, 97, 106),    // #BF616A
+            accent: Color::new(136, 192, 208),  // #88C0D0 (Cyan/Blue)
+        },
+    );
+
+    themes
+}
+
+/// Get a theme by name, falling back to default.
+pub fn get_theme(name: &str) -> Theme {
+    builtin_themes()
+        .get(name)
+        .cloned()
+        .unwrap_or_else(|| builtin_themes()["default"].clone())
+}
+
 /// Application configuration persisted to disk.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -18,7 +127,7 @@ pub struct Config {
     /// Word count for words mode
     #[serde(default = "default_word_count")]
     pub word_count: u32,
-    /// Theme name (for future use)
+    /// Theme name
     #[serde(default = "default_theme")]
     pub theme: String,
     /// Optional path to custom passage file

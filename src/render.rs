@@ -8,28 +8,33 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
 use crate::app::{App, Mode, Screen};
-
-const BG_COLOR: Color = Color::Rgb(8, 9, 11);
-const TEXT_COLOR: Color = Color::Rgb(218, 220, 224);
-const UNTYPED_COLOR: Color = Color::Rgb(102, 107, 117);
-const WRONG_COLOR: Color = Color::Rgb(224, 82, 82);
-const ACCENT_COLOR: Color = Color::Rgb(65, 105, 225);
+use crate::config::Theme;
 
 /// Maximum column width for the paragraph text block.
 /// Leaves generous margins on either side of the centered text.
 const MAX_P_WIDTH: u16 = 70;
 
+/// Cursor background color - slightly lighter version of accent for visibility.
+fn cursor_bg(theme: &Theme) -> Color {
+    // Lighten the accent color slightly for the cursor background
+    let r = theme.accent.r.saturating_add(20);
+    let g = theme.accent.g.saturating_add(20);
+    let b = theme.accent.b.saturating_add(20);
+    Color::Rgb(r, g, b)
+}
+
 pub fn draw_screen(frame: &mut Frame, app: &App) {
+    let theme = &app.settings.theme;
     // Single background fill — no duplication.
-    let bg = Block::default().style(Style::default().bg(BG_COLOR));
+    let bg = Block::default().style(Style::default().bg(theme.bg.to_ratatui()));
     frame.render_widget(bg, frame.area());
 
     match app.screen {
-        Screen::Typing => render_typing(frame, app),
-        Screen::Results => render_results(frame, app),
-        Screen::History => render_history(frame, app),
-        Screen::Settings => render_settings(frame, app),
-        Screen::Help => render_help(frame, app),
+        Screen::Typing => render_typing(frame, app, theme),
+        Screen::Results => render_results(frame, app, theme),
+        Screen::History => render_history(frame, app, theme),
+        Screen::Settings => render_settings(frame, app, theme),
+        Screen::Help => render_help(frame, theme),
     }
 }
 
@@ -37,7 +42,7 @@ pub fn draw_screen(frame: &mut Frame, app: &App) {
 // Typing screen
 // ---------------------------------------------------------------------------
 
-fn render_typing(f: &mut Frame, app: &App) {
+fn render_typing(f: &mut Frame, app: &App, theme: &Theme) {
     let w = f.area();
 
     // ── Column layout for the passage ────────────────────────────────
@@ -48,12 +53,12 @@ fn render_typing(f: &mut Frame, app: &App) {
     let p_area = Rect::new(left_margin, 3, p_width, 8);
 
     // Build display lines with proper visual cursor feedback.
-    let lines = build_passage_lines(app);
+    let lines = build_passage_lines(app, theme);
 
     // Pass the wrapped text through Paragraph with explicit wrapping enabled
     // so ratatui won't produce a single overflowing line.
     let para_text =
-        Text::from(lines.as_slice()).patch_style(Style::default().fg(TEXT_COLOR).bg(BG_COLOR));
+        Text::from(lines.as_slice()).patch_style(Style::default().fg(theme.text.to_ratatui()).bg(theme.bg.to_ratatui()));
 
     f.render_widget(
         Paragraph::new(para_text)
@@ -68,7 +73,7 @@ fn render_typing(f: &mut Frame, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(vec![Span::styled(
             wpm_line,
-            Style::default().fg(UNTYPED_COLOR),
+            Style::default().fg(theme.untyped.to_ratatui()),
         )]))
         .alignment(Alignment::Left),
         wpm_area,
@@ -93,7 +98,7 @@ fn render_typing(f: &mut Frame, app: &App) {
 /// Pre-wrap the active passage into per-line spans at word boundaries.
 /// Each character keeps its correct/incorrect/untyped colour so that
 /// cursor position and char-level validation stay accurate after wrapping.
-fn build_passage_lines(app: &App) -> Vec<Line<'static>> {
+fn build_passage_lines(app: &App, theme: &Theme) -> Vec<Line<'static>> {
     let target = &app.engine.target;
     let chars: Vec<char> = target.chars().collect();
     let n = chars.len();
@@ -127,7 +132,7 @@ fn build_passage_lines(app: &App) -> Vec<Line<'static>> {
         let word_end = w_start + w_len;
         if in_line && (word_end - line_start) > wrap_width {
             // Current line is full — emit it and start a new one at this word.
-            let spans = build_line_spans(&chars, statuses, ci, line_start, line_end);
+            let spans = build_line_spans(&chars, statuses, ci, line_start, line_end, theme);
             lines.push(Line::from(spans));
             line_start = w_start;
             line_end = word_end;
@@ -140,7 +145,7 @@ fn build_passage_lines(app: &App) -> Vec<Line<'static>> {
         }
     }
     if in_line {
-        let spans = build_line_spans(&chars, statuses, ci, line_start, line_end);
+        let spans = build_line_spans(&chars, statuses, ci, line_start, line_end, theme);
         lines.push(Line::from(spans));
     } else {
         lines.push(Line::from(vec![]));
@@ -156,21 +161,23 @@ fn build_line_spans(
     ci: usize,
     start: usize,
     end: usize,
+    theme: &Theme,
 ) -> Vec<Span<'static>> {
     use crate::engine::CharStatus;
     let mut spans: Vec<Span> = Vec::new();
+    let cursor_bg_color = cursor_bg(theme);
     for global_idx in start..end.min(chars.len()) {
         let ch = chars[global_idx];
         let style = if global_idx < ci {
             match statuses[global_idx] {
-                CharStatus::Correct => Style::default().fg(TEXT_COLOR),
-                CharStatus::Incorrect => Style::default().fg(WRONG_COLOR),
-                CharStatus::Untouched => Style::default().fg(UNTYPED_COLOR),
+                CharStatus::Correct => Style::default().fg(theme.text.to_ratatui()),
+                CharStatus::Incorrect => Style::default().fg(theme.wrong.to_ratatui()),
+                CharStatus::Untouched => Style::default().fg(theme.untyped.to_ratatui()),
             }
         } else if global_idx == ci {
-            Style::default().fg(ACCENT_COLOR).bg(Color::Rgb(30, 40, 70))
+            Style::default().fg(theme.accent.to_ratatui()).bg(cursor_bg_color)
         } else {
-            Style::default().fg(UNTYPED_COLOR)
+            Style::default().fg(theme.untyped.to_ratatui())
         };
         spans.push(Span::styled(ch.to_string(), style));
     }
@@ -229,22 +236,22 @@ fn build_wpm_line(app: &App) -> String {
 // Results screen
 // ---------------------------------------------------------------------------
 
-fn render_results(f: &mut Frame, app: &App) {
+fn render_results(f: &mut Frame, app: &App, theme: &Theme) {
     let w = f.area();
     if let Some(res) = &app.last_results {
-        // Use royal blue accent for the WPM number.
+        // Use accent color for the WPM number.
         let lines = vec![
             Line::from(vec![Span::styled(
                 format!("\n      WPM: {:.1}\n", res.wpm),
-                Style::default().fg(ACCENT_COLOR),
+                Style::default().fg(theme.accent.to_ratatui()),
             )]),
             Line::from(vec![Span::styled(
                 format!("  Accuracy: {:.1}%\n", res.accuracy),
-                Style::default().fg(TEXT_COLOR),
+                Style::default().fg(theme.text.to_ratatui()),
             )]),
             Line::from(vec![Span::styled(
                 "\n    Enter to restart  ·  Tab for history  ·  Esc to exit\n".to_string(),
-                Style::default().fg(UNTYPED_COLOR),
+                Style::default().fg(theme.untyped.to_ratatui()),
             )]),
         ];
         let para = Paragraph::new(lines).alignment(Alignment::Center);
@@ -253,7 +260,7 @@ fn render_results(f: &mut Frame, app: &App) {
         let text = "\n\n     No results yet.\n\n    Enter to restart\n".to_string();
         let para = Paragraph::new(text)
             .alignment(Alignment::Center)
-            .style(Style::default().fg(TEXT_COLOR));
+            .style(Style::default().fg(theme.text.to_ratatui()));
         f.render_widget(para, w);
     }
 }
@@ -262,12 +269,12 @@ fn render_results(f: &mut Frame, app: &App) {
 // History screen
 // ---------------------------------------------------------------------------
 
-fn render_history(f: &mut Frame, app: &App) {
+fn render_history(f: &mut Frame, app: &App, theme: &Theme) {
     let w = f.area();
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::from(vec![Span::styled(
         "\n  --- Personal Bests ---\n\n",
-        Style::default().fg(ACCENT_COLOR),
+        Style::default().fg(theme.accent.to_ratatui()),
     )]));
 
     // Build a History struct so we can use the best_* methods.
@@ -278,13 +285,13 @@ fn render_history(f: &mut Frame, app: &App) {
     if let Some(best) = hist.best_wpm_overall() {
         lines.push(Line::from(vec![Span::styled(
             format!("  Best WPM:       {:>5.1}\n", best),
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]));
     }
     if let Some(acc) = hist.best_accuracy_overall() {
         lines.push(Line::from(vec![Span::styled(
             format!("  Best Accuracy:  {:>5.1}%\n", acc),
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]));
     }
 
@@ -293,14 +300,14 @@ fn render_history(f: &mut Frame, app: &App) {
     if !durations.is_empty() {
         lines.push(Line::from(vec![Span::styled(
             "\n  By duration:\n",
-            Style::default().fg(ACCENT_COLOR),
+            Style::default().fg(theme.accent.to_ratatui()),
         )]));
         let mut sorted: Vec<_> = durations.iter().collect();
         sorted.sort_by_key(|(k, _)| *k);
         for (dur, wpm) in sorted {
             lines.push(Line::from(vec![Span::styled(
                 format!("  Time({:>3}s):    WPM {:>6.1}\n", dur, wpm),
-                Style::default().fg(UNTYPED_COLOR),
+                Style::default().fg(theme.untyped.to_ratatui()),
             )]));
         }
     }
@@ -308,26 +315,26 @@ fn render_history(f: &mut Frame, app: &App) {
     if !words.is_empty() {
         lines.push(Line::from(vec![Span::styled(
             "\n  By word count:\n",
-            Style::default().fg(ACCENT_COLOR),
+            Style::default().fg(theme.accent.to_ratatui()),
         )]));
         let mut sorted: Vec<_> = words.iter().collect();
         sorted.sort_by_key(|(k, _)| *k);
         for (count, wpm) in sorted {
             lines.push(Line::from(vec![Span::styled(
                 format!("  Words({:>3}):    WPM {:>6.1}\n", count, wpm),
-                Style::default().fg(UNTYPED_COLOR),
+                Style::default().fg(theme.untyped.to_ratatui()),
             )]));
         }
     }
 
     lines.push(Line::from(vec![Span::styled(
         "\n  --- Recent Tests ---\n\n",
-        Style::default().fg(ACCENT_COLOR),
+        Style::default().fg(theme.accent.to_ratatui()),
     )]));
     if app.history.is_empty() {
         lines.push(Line::from(vec![Span::styled(
             "  No tests recorded yet.\n",
-            Style::default().fg(UNTYPED_COLOR),
+            Style::default().fg(theme.untyped.to_ratatui()),
         )]));
     } else {
         for entry in app.history.iter().rev().take(8) {
@@ -337,13 +344,13 @@ fn render_history(f: &mut Frame, app: &App) {
                     "  {:<20}  WPM: {:>5.1}   Acc: {:>5.1}%  {}\n",
                     ts, entry.wpm, entry.accuracy, entry.mode,
                 ),
-                Style::default().fg(TEXT_COLOR),
+                Style::default().fg(theme.text.to_ratatui()),
             )]));
         }
     }
     lines.push(Line::from(vec![Span::styled(
         "\n  Tab to switch · Esc to return",
-        Style::default().fg(UNTYPED_COLOR),
+        Style::default().fg(theme.untyped.to_ratatui()),
     )]));
 
     let para = Paragraph::new(lines).alignment(Alignment::Left);
@@ -354,7 +361,7 @@ fn render_history(f: &mut Frame, app: &App) {
 // Settings screen
 // ---------------------------------------------------------------------------
 
-fn render_settings(f: &mut Frame, app: &App) {
+fn render_settings(f: &mut Frame, app: &App, theme: &Theme) {
     let w = f.area();
     let text = match &app.settings.mode {
         Mode::Time(s) => format!(
@@ -366,7 +373,7 @@ fn render_settings(f: &mut Frame, app: &App) {
     };
     let para = Paragraph::new(text)
         .alignment(Alignment::Center)
-        .style(Style::default().fg(TEXT_COLOR));
+        .style(Style::default().fg(theme.text.to_ratatui()));
     f.render_widget(para, w);
 }
 
@@ -374,64 +381,64 @@ fn render_settings(f: &mut Frame, app: &App) {
 // Help screen
 // ---------------------------------------------------------------------------
 
-fn render_help(f: &mut Frame, _app: &App) {
+fn render_help(f: &mut Frame, theme: &Theme) {
     let w = f.area();
     let lines = vec![
         Line::from(vec![Span::styled(
             "\n  --- Help ---\n\n",
-            Style::default().fg(ACCENT_COLOR),
+            Style::default().fg(theme.accent.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  Key                  Action\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  ────────────────────────────────────────\n",
-            Style::default().fg(UNTYPED_COLOR),
+            Style::default().fg(theme.untyped.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  A-Z a-z 0-9          Type characters\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  Backspace            Correct a mistake\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  Enter                Restart test (from Results)\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  Ctrl+R / Shift+R     Restart test (any screen)\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  Tab                  Cycle screens\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  Esc                  Exit (from Typing) / return to Typing (other screens)\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  Ctrl+C               Exit\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  F1                   Open Help\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  1 2 3                Time presets: 15s / 30s / 60s (Settings only)\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "  4 5 6                Word presets: 25 / 50 / 100 (Settings only)\n",
-            Style::default().fg(TEXT_COLOR),
+            Style::default().fg(theme.text.to_ratatui()),
         )]),
         Line::from(vec![Span::styled(
             "\n  Press Esc to return to Typing\n",
-            Style::default().fg(UNTYPED_COLOR),
+            Style::default().fg(theme.untyped.to_ratatui()),
         )]),
     ];
     let para = Paragraph::new(lines).alignment(Alignment::Center);

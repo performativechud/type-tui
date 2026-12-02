@@ -1,4 +1,4 @@
-use crate::{config::Config, engine::Engine, history::HistoryEntry, timer::Timer};
+use crate::{config::{Config, get_theme}, engine::Engine, history::HistoryEntry, timer::Timer};
 use std::time::Instant;
 
 #[derive(Clone, Debug)]
@@ -22,6 +22,8 @@ pub struct Settings {
     pub mode: Mode,
     /// Optional path to a custom passage file. Empty = use bundled passages.
     pub custom_passage: String,
+    /// Current color theme
+    pub theme: crate::config::Theme,
 }
 
 #[derive(Debug)]
@@ -53,11 +55,13 @@ impl App {
         let cfg = Config::load();
         let mode = cfg.get_mode();
         let custom_passage = cfg.custom_passage.clone();
+        let theme = get_theme(&cfg.theme);
         Self {
             screen: Screen::Typing,
             settings: Settings {
                 mode: mode.clone(),
                 custom_passage: custom_passage.clone(),
+                theme,
             },
             engine: Engine::new(Self::fresh_passage(&custom_passage)),
             timer: Timer::new(mode),
@@ -71,11 +75,13 @@ impl App {
     pub fn restart(&mut self) {
         let mode = self.settings.mode.clone();
         let custom_passage = self.settings.custom_passage.clone();
+        let theme = self.settings.theme.clone();
         self.engine = Engine::new(Self::fresh_passage(&custom_passage));
         self.timer = Timer::new(mode);
         self.test_start = None;
         self.last_results = None;
         self.words_before_passage = 0;
+        self.settings.theme = theme;
     }
 
     /// Persist current settings to the config file on disk.
@@ -93,7 +99,7 @@ impl App {
             mode: mode_str.to_string(),
             duration,
             word_count,
-            theme: cfg.theme,                   // preserve existing theme
+            theme: cfg.theme,                   // preserve existing theme name
             custom_passage: cfg.custom_passage, // preserve custom passage
         };
         let _ = cfg.save();
