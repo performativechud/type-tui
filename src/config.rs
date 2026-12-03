@@ -72,11 +72,11 @@ pub fn builtin_themes() -> std::collections::HashMap<String, Theme> {
     themes.insert(
         "monokai".to_string(),
         Theme {
-            bg: Color::new(39, 40, 34),         // #272822
-            text: Color::new(248, 248, 242),    // #F8F8F2
-            untyped: Color::new(117, 113, 94),  // #75715E
-            wrong: Color::new(249, 38, 114),    // #F92672
-            accent: Color::new(102, 217, 239),  // #66D9EF (Cyan)
+            bg: Color::new(39, 40, 34),        // #272822
+            text: Color::new(248, 248, 242),   // #F8F8F2
+            untyped: Color::new(117, 113, 94), // #75715E
+            wrong: Color::new(249, 38, 114),   // #F92672
+            accent: Color::new(102, 217, 239), // #66D9EF (Cyan)
         },
     );
 
@@ -84,11 +84,11 @@ pub fn builtin_themes() -> std::collections::HashMap<String, Theme> {
     themes.insert(
         "dracula".to_string(),
         Theme {
-            bg: Color::new(40, 42, 54),         // #282A36
-            text: Color::new(248, 248, 242),    // #F8F8F2
-            untyped: Color::new(98, 114, 164),  // #6272A4
-            wrong: Color::new(255, 85, 85),     // #FF5555
-            accent: Color::new(189, 147, 249),  // #BD93F9 (Purple)
+            bg: Color::new(40, 42, 54),        // #282A36
+            text: Color::new(248, 248, 242),   // #F8F8F2
+            untyped: Color::new(98, 114, 164), // #6272A4
+            wrong: Color::new(255, 85, 85),    // #FF5555
+            accent: Color::new(189, 147, 249), // #BD93F9 (Purple)
         },
     );
 
@@ -96,11 +96,11 @@ pub fn builtin_themes() -> std::collections::HashMap<String, Theme> {
     themes.insert(
         "nord".to_string(),
         Theme {
-            bg: Color::new(46, 52, 64),         // #2E3440
-            text: Color::new(216, 222, 233),    // #D8DEE9
-            untyped: Color::new(76, 86, 106),   // #4C566A
-            wrong: Color::new(191, 97, 106),    // #BF616A
-            accent: Color::new(136, 192, 208),  // #88C0D0 (Cyan/Blue)
+            bg: Color::new(46, 52, 64),        // #2E3440
+            text: Color::new(216, 222, 233),   // #D8DEE9
+            untyped: Color::new(76, 86, 106),  // #4C566A
+            wrong: Color::new(191, 97, 106),   // #BF616A
+            accent: Color::new(136, 192, 208), // #88C0D0 (Cyan/Blue)
         },
     );
 
@@ -259,7 +259,11 @@ impl Config {
         match toml::from_str(&content) {
             Ok(cfg) => cfg,
             Err(e) => {
-                eprintln!("Warning: Failed to parse config file at {}: {}. Using defaults.", path.display(), e);
+                eprintln!(
+                    "Warning: Failed to parse config file at {}: {}. Using defaults.",
+                    path.display(),
+                    e
+                );
                 Self::default()
             }
         }
@@ -280,7 +284,11 @@ impl Config {
         match toml::from_str(&content) {
             Ok(cfg) => cfg,
             Err(e) => {
-                eprintln!("Warning: Failed to parse config file at {}: {}. Using defaults.", path.display(), e);
+                eprintln!(
+                    "Warning: Failed to parse config file at {}: {}. Using defaults.",
+                    path.display(),
+                    e
+                );
                 Self::default()
             }
         }

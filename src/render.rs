@@ -57,8 +57,11 @@ fn render_typing(f: &mut Frame, app: &App, theme: &Theme) {
 
     // Pass the wrapped text through Paragraph with explicit wrapping enabled
     // so ratatui won't produce a single overflowing line.
-    let para_text =
-        Text::from(lines.as_slice()).patch_style(Style::default().fg(theme.text.to_ratatui()).bg(theme.bg.to_ratatui()));
+    let para_text = Text::from(lines.as_slice()).patch_style(
+        Style::default()
+            .fg(theme.text.to_ratatui())
+            .bg(theme.bg.to_ratatui()),
+    );
 
     f.render_widget(
         Paragraph::new(para_text)
@@ -87,7 +90,12 @@ fn render_typing(f: &mut Frame, app: &App, theme: &Theme) {
     } else {
         p_area.bottom().saturating_add(1)
     };
-    let hint_area = Rect::new(left_margin, w.height.saturating_sub(2).min(hint_y), p_width, 1);
+    let hint_area = Rect::new(
+        left_margin,
+        w.height.saturating_sub(2).min(hint_y),
+        p_width,
+        1,
+    );
     let hint = match &app.settings.mode {
         Mode::Time(s) => format!("Time: {}s  ·  Press Esc to quit  ·  R to restart", s),
         Mode::Words(_) => "Word mode  ·  Press Esc to quit  ·  R to restart".to_string(),
@@ -104,9 +112,7 @@ fn render_typing(f: &mut Frame, app: &App, theme: &Theme) {
 }
 
 /// Pre-wrap the active passage into per-line spans at word boundaries.
-/// Each character keeps its correct/incorrect/untyped colour so that
-/// cursor position and char-level validation stay accurate after wrapping.
-fn build_passage_lines(app: &App, theme: &Theme) -> Vec<Line<'static>> {
+pub(crate) fn build_passage_lines(app: &App, theme: &Theme) -> Vec<Line<'static>> {
     let target = &app.engine.target;
     let chars: Vec<char> = target.chars().collect();
     let n = chars.len();
@@ -183,7 +189,9 @@ fn build_line_spans(
                 CharStatus::Untouched => Style::default().fg(theme.untyped.to_ratatui()),
             }
         } else if global_idx == ci {
-            Style::default().fg(theme.accent.to_ratatui()).bg(cursor_bg_color)
+            Style::default()
+                .fg(theme.accent.to_ratatui())
+                .bg(cursor_bg_color)
         } else {
             Style::default().fg(theme.untyped.to_ratatui())
         };
@@ -402,10 +410,20 @@ fn render_settings(f: &mut Frame, app: &App, theme: &Theme) {
         "Letters only".to_string()
     } else {
         let mut parts = Vec::new();
-        if filters.no_capitals { parts.push("no capitals"); }
-        if filters.no_punctuation { parts.push("no punctuation"); }
-        if filters.no_numbers { parts.push("no numbers"); }
-        if parts.is_empty() { "None".to_string() } else { parts.join(", ") }
+        if filters.no_capitals {
+            parts.push("no capitals");
+        }
+        if filters.no_punctuation {
+            parts.push("no punctuation");
+        }
+        if filters.no_numbers {
+            parts.push("no numbers");
+        }
+        if parts.is_empty() {
+            "None".to_string()
+        } else {
+            parts.join(", ")
+        }
     };
 
     let text = format!(
@@ -434,10 +452,26 @@ fn render_settings(f: &mut Frame, app: &App, theme: &Theme) {
         passage_source_str,
         filter_status,
         if app.settings.zen_mode { "ON" } else { "OFF" },
-        if app.settings.punctuation_mode { "ON" } else { "OFF" },
-        if app.settings.numbers_mode { "ON" } else { "OFF" },
-        if app.settings.show_live_stats { "ON" } else { "OFF" },
-        if app.settings.smooth_caret { "ON" } else { "OFF" },
+        if app.settings.punctuation_mode {
+            "ON"
+        } else {
+            "OFF"
+        },
+        if app.settings.numbers_mode {
+            "ON"
+        } else {
+            "OFF"
+        },
+        if app.settings.show_live_stats {
+            "ON"
+        } else {
+            "OFF"
+        },
+        if app.settings.smooth_caret {
+            "ON"
+        } else {
+            "OFF"
+        },
         if app.settings.sound { "ON" } else { "OFF" },
         app.settings.keyboard_layout.to_uppercase(),
     );

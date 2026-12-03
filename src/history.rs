@@ -30,7 +30,11 @@ impl History {
         let history: History = match serde_json::from_str(&content) {
             Ok(h) => h,
             Err(e) => {
-                eprintln!("Warning: Failed to parse history file at {}: {}. Using empty history.", file_path.display(), e);
+                eprintln!(
+                    "Warning: Failed to parse history file at {}: {}. Using empty history.",
+                    file_path.display(),
+                    e
+                );
                 Self::default()
             }
         };

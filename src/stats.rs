@@ -175,7 +175,11 @@ mod tests {
         }
         let c = consistency(&times);
         // Should be significantly less than 100%
-        assert!(c < 80.0, "consistency should be low for variable typing, got {}", c);
+        assert!(
+            c < 80.0,
+            "consistency should be low for variable typing, got {}",
+            c
+        );
     }
 
     #[test]
@@ -191,7 +195,11 @@ mod tests {
         }
         let burst = burst_wpm(&times);
         // 50 chars in 5 seconds = (50/5)/(5/60) = 10 * 12 = 120 WPM
-        assert!((burst - 120.0).abs() < 5.0, "burst_wpm should be ~120, got {}", burst);
+        assert!(
+            (burst - 120.0).abs() < 5.0,
+            "burst_wpm should be ~120, got {}",
+            burst
+        );
     }
 
     #[test]
@@ -203,6 +211,10 @@ mod tests {
             .collect();
         // 30 chars in 3 seconds = (30/5)/(3/60) = 6 * 20 = 120 WPM
         let burst = burst_wpm(&times);
-        assert!((burst - 120.0).abs() < 5.0, "burst_wpm should be ~120, got {}", burst);
+        assert!(
+            (burst - 120.0).abs() < 5.0,
+            "burst_wpm should be ~120, got {}",
+            burst
+        );
     }
 }

@@ -1,4 +1,9 @@
-use crate::{config::{Config, get_theme}, engine::Engine, history::HistoryEntry, timer::Timer};
+use crate::{
+    config::{Config, get_theme},
+    engine::Engine,
+    history::HistoryEntry,
+    timer::Timer,
+};
 use std::time::Instant;
 
 #[derive(Clone, Debug)]
@@ -196,7 +201,14 @@ impl App {
     }
 
     #[allow(clippy::collapsible_if)]
-    pub fn fresh_passage(custom_passage: &str, passage_source: &crate::config::PassageSource, char_filters: &crate::config::CharFilters, punctuation_mode: bool, numbers_mode: bool, word_count: u32) -> String {
+    pub fn fresh_passage(
+        custom_passage: &str,
+        passage_source: &crate::config::PassageSource,
+        char_filters: &crate::config::CharFilters,
+        punctuation_mode: bool,
+        numbers_mode: bool,
+        word_count: u32,
+    ) -> String {
         match passage_source {
             crate::config::PassageSource::Bundled => {
                 if !custom_passage.is_empty()
@@ -225,14 +237,12 @@ impl App {
                 // Fallback to bundled
                 crate::passages::pick_passage_with_filters(char_filters)
             }
-            crate::config::PassageSource::RandomWords => {
-                crate::passages::generate_random_words(
-                    word_count as usize,
-                    char_filters,
-                    punctuation_mode,
-                    numbers_mode,
-                )
-            }
+            crate::config::PassageSource::RandomWords => crate::passages::generate_random_words(
+                word_count as usize,
+                char_filters,
+                punctuation_mode,
+                numbers_mode,
+            ),
         }
     }
 }
