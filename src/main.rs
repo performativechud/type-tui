@@ -61,50 +61,87 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .entries;
     let _ = std::fs::create_dir_all(&data_dir);
     let custom_passage = app.settings.custom_passage.clone();
+    let passage_source = app.settings.passage_source.clone();
+    let char_filters = app.settings.char_filters.clone();
+    let punctuation_mode = app.settings.punctuation_mode;
+    let numbers_mode = app.settings.numbers_mode;
+    let word_count = match &app.settings.mode {
+        app::Mode::Words(w) => *w,
+        _ => 50,
+    };
 
     'outer: loop {
-        // ── Timer / completion check (runs every frame, no state mutation except finalise) ──
-        if matches!(app.screen, app::Screen::Typing) {
-            if let Some(start) = app.test_start {
-                let elapsed = start.elapsed().as_secs_f64();
-                match &app.settings.mode {
-                    app::Mode::Time(secs) => {
-                        if elapsed >= *secs as f64 {
-                            finalize_test(&mut app, &data_dir);
-                            app.screen = app::Screen::Results;
-                        } else if app.engine.is_complete() {
-                            // Passage finished early — load the next one, keep the clock running.
-                            app.engine = crate::engine::Engine::new(app::App::fresh_passage(
-                                &custom_passage,
-                            ));
-                        }
-                    }
-                    app::Mode::Words(target) => {
-                        let passage_words: usize = app
-                            .engine
-                            .typed
-                            .iter()
-                            .collect::<String>()
-                            .split_whitespace()
-                            .count();
-                        let total_words = app.words_before_passage + passage_words;
-                        if total_words >= *target as usize {
-                            finalize_test(&mut app, &data_dir);
-                            app.screen = app::Screen::Results;
-                        } else if app.engine.is_complete() {
-                            // Passage finished early — load the next one, keep counting.
-                            app.words_before_passage += passage_words;
-                            app.engine = crate::engine::Engine::new(app::App::fresh_passage(
-                                &custom_passage,
-                            ));
-                        }
+    // ── Timer / completion check (runs every frame, no state mutation except finalise) ──
+    if matches!(app.screen, app::Screen::Typing) {
+        if let Some(start) = app.test_start {
+            let elapsed = start.elapsed().as_secs_f64();
+            match &app.settings.mode {
+                app::Mode::Time(secs) => {
+                    if elapsed >= *secs as f64 {
+                        finalize_test(&mut app, &data_dir);
+                        app.screen = app::Screen::Results;
+                    } else if app.engine.is_complete() {
+                        // Passage finished early — load the next one, keep the clock running.
+                        app.engine = crate::engine::Engine::new(app::App::fresh_passage(
+                            &custom_passage,
+                            &passage_source,
+                            &char_filters,
+                            punctuation_mode,
+                            numbers_mode,
+                            word_count,
+                        ));
                     }
                 }
-            } else if !app.engine.typed.is_empty() {
-                // First keystroke ever starts the wall-clock timer.
-                app.test_start = Some(std::time::Instant::now());
+                app::Mode::Words(target) => {
+                    let passage_words: usize = app
+                        .engine
+                        .typed
+                        .iter()
+                        .collect::<String>()
+                        .split_whitespace()
+                        .count();
+                    let total_words = app.words_before_passage + passage_words;
+                    if total_words >= *target as usize {
+                        finalize_test(&mut app, &data_dir);
+                        app.screen = app::Screen::Results;
+                    } else if app.engine.is_complete() {
+                        // Passage finished early — load the next one, keep counting.
+                        app.words_before_passage += passage_words;
+                        app.engine = crate::engine::Engine::new(app::App::fresh_passage(
+                            &custom_passage,
+                            &passage_source,
+                            &char_filters,
+                            punctuation_mode,
+                            numbers_mode,
+                            word_count,
+                        ));
+                    }
+                }
+                app::Mode::Zen => {
+                    // Zen mode: no auto-completion. User manually ends with Enter.
+                    if app.engine.is_complete() {
+                        // Passage finished — load the next one, keep the clock running.
+                        app.engine = crate::engine::Engine::new(app::App::fresh_passage(
+                            &custom_passage,
+                            &passage_source,
+                            &char_filters,
+                            punctuation_mode,
+                            numbers_mode,
+                            word_count,
+                        ));
+                    }
+                    if app.finalize_requested {
+                        finalize_test(&mut app, &data_dir);
+                        app.screen = app::Screen::Results;
+                        app.finalize_requested = false;
+                    }
+                }
             }
+        } else if !app.engine.typed.is_empty() {
+            // First keystroke ever starts the wall-clock timer.
+            app.test_start = Some(std::time::Instant::now());
         }
+    }
 
         terminal.draw(|f| render::draw_screen(f, &app))?;
 
@@ -152,6 +189,7 @@ fn finalize_test(app: &mut app::App, data_dir: &std::path::Path) {
     let mode_str = match &app.settings.mode {
         app::Mode::Time(d) => format!("Time({d})"),
         app::Mode::Words(d) => format!("Words({d})"),
+        app::Mode::Zen => "Zen".to_string(),
     };
     app.last_results = Some(crate::app::LastResults {
         wpm,
@@ -171,6 +209,7 @@ fn finalize_test(app: &mut app::App, data_dir: &std::path::Path) {
         target: match &app.settings.mode {
             app::Mode::Time(d) => *d,
             app::Mode::Words(d) => *d,
+            app::Mode::Zen => 0,
         },
         correct_chars: correct,
         total_typed: total,

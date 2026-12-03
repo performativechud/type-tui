@@ -39,7 +39,7 @@ impl Timer {
                     Some(0.0)
                 }
             }
-            Mode::Words(_) => None,
+            Mode::Words(_) | Mode::Zen => None,
         }
     }
 
@@ -54,6 +54,7 @@ impl Timer {
         match &self.mode {
             Mode::Time(seconds) => elapsed >= *seconds as f64,
             Mode::Words(target) => words_typed >= *target as usize,
+            Mode::Zen => false, // Zen mode never auto-completes
         }
     }
 

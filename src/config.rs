@@ -115,6 +115,32 @@ pub fn get_theme(name: &str) -> Theme {
         .unwrap_or_else(|| builtin_themes()["default"].clone())
 }
 
+/// Passage source type.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PassageSource {
+    Bundled,
+    CustomFile,
+    RandomWords,
+}
+
+/// Character filter options for passage generation.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct CharFilters {
+    /// Exclude capital letters (convert to lowercase)
+    #[serde(default)]
+    pub no_capitals: bool,
+    /// Exclude punctuation marks
+    #[serde(default)]
+    pub no_punctuation: bool,
+    /// Exclude numbers
+    #[serde(default)]
+    pub no_numbers: bool,
+    /// Only include basic ASCII letters (a-z)
+    #[serde(default)]
+    pub letters_only: bool,
+}
+
 /// Application configuration persisted to disk.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -130,9 +156,36 @@ pub struct Config {
     /// Theme name
     #[serde(default = "default_theme")]
     pub theme: String,
-    /// Optional path to custom passage file
+    /// Passage source: "bundled", "custom_file", "random_words"
+    #[serde(default = "default_passage_source")]
+    pub passage_source: PassageSource,
+    /// Optional path to custom passage file (used when passage_source = "custom_file")
     #[serde(default = "default_custom_passage")]
     pub custom_passage: String,
+    /// Character filters for passage generation
+    #[serde(default)]
+    pub char_filters: CharFilters,
+    /// Zen mode: no timer, type until you stop
+    #[serde(default)]
+    pub zen_mode: bool,
+    /// Punctuation mode: include extra punctuation in random words
+    #[serde(default)]
+    pub punctuation_mode: bool,
+    /// Numbers mode: include numbers in random words
+    #[serde(default)]
+    pub numbers_mode: bool,
+    /// Show live WPM/accuracy during test
+    #[serde(default = "default_true")]
+    pub show_live_stats: bool,
+    /// Smooth cursor animation
+    #[serde(default)]
+    pub smooth_caret: bool,
+    /// Play sound on keystroke (terminal bell)
+    #[serde(default)]
+    pub sound: bool,
+    /// Keyboard layout for key highlighting (future use)
+    #[serde(default = "default_keyboard_layout")]
+    pub keyboard_layout: String,
 }
 
 fn default_mode() -> String {
@@ -150,6 +203,15 @@ fn default_theme() -> String {
 fn default_custom_passage() -> String {
     "".to_string()
 }
+fn default_passage_source() -> PassageSource {
+    PassageSource::Bundled
+}
+fn default_true() -> bool {
+    true
+}
+fn default_keyboard_layout() -> String {
+    "qwerty".to_string()
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -158,7 +220,16 @@ impl Default for Config {
             duration: 30,
             word_count: 50,
             theme: "default".to_string(),
+            passage_source: PassageSource::Bundled,
             custom_passage: "".to_string(),
+            char_filters: CharFilters::default(),
+            zen_mode: false,
+            punctuation_mode: false,
+            numbers_mode: false,
+            show_live_stats: true,
+            smooth_caret: false,
+            sound: false,
+            keyboard_layout: "qwerty".to_string(),
         }
     }
 }
@@ -244,10 +315,59 @@ impl Config {
 
     /// Get the effective mode as a Mode enum.
     pub fn get_mode(&self) -> crate::app::Mode {
-        match self.mode.as_str() {
-            "words" => crate::app::Mode::Words(self.word_count),
-            _ => crate::app::Mode::Time(self.duration),
+        if self.zen_mode {
+            crate::app::Mode::Zen
+        } else {
+            match self.mode.as_str() {
+                "words" => crate::app::Mode::Words(self.word_count),
+                _ => crate::app::Mode::Time(self.duration),
+            }
         }
+    }
+
+    /// Get passage source.
+    pub fn get_passage_source(&self) -> &PassageSource {
+        &self.passage_source
+    }
+
+    /// Get character filters.
+    pub fn get_char_filters(&self) -> &CharFilters {
+        &self.char_filters
+    }
+
+    /// Check if zen mode is enabled.
+    pub fn is_zen_mode(&self) -> bool {
+        self.zen_mode
+    }
+
+    /// Check if punctuation mode is enabled.
+    pub fn is_punctuation_mode(&self) -> bool {
+        self.punctuation_mode
+    }
+
+    /// Check if numbers mode is enabled.
+    pub fn is_numbers_mode(&self) -> bool {
+        self.numbers_mode
+    }
+
+    /// Check if live stats should be shown.
+    pub fn show_live_stats(&self) -> bool {
+        self.show_live_stats
+    }
+
+    /// Check if smooth caret is enabled.
+    pub fn smooth_caret(&self) -> bool {
+        self.smooth_caret
+    }
+
+    /// Check if sound is enabled.
+    pub fn sound_enabled(&self) -> bool {
+        self.sound
+    }
+
+    /// Get keyboard layout.
+    pub fn keyboard_layout(&self) -> &str {
+        &self.keyboard_layout
     }
 }
 
@@ -303,6 +423,7 @@ mod tests {
                 word_count: 100,
                 theme: "catppuccin".to_string(),
                 custom_passage: "/home/user/passage.txt".to_string(),
+                ..Default::default()
             };
 
             let config_file = dir.join("type-tui").join("config.toml");
@@ -364,5 +485,12 @@ mod tests {
             ..Default::default()
         };
         assert!(matches!(cfg.get_mode(), crate::app::Mode::Words(25)));
+
+        // Test zen mode
+        let cfg = Config {
+            zen_mode: true,
+            ..Default::default()
+        };
+        assert!(matches!(cfg.get_mode(), crate::app::Mode::Zen));
     }
 }

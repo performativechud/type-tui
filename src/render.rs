@@ -68,22 +68,30 @@ fn render_typing(f: &mut Frame, app: &App, theme: &Theme) {
     );
 
     // ── Live WPM line beneath the passage ─────────────────────────────
-    let wpm_line = build_wpm_line(app);
-    let wpm_area = Rect::new(left_margin, p_area.bottom().saturating_add(1), p_width, 1);
-    f.render_widget(
-        Paragraph::new(Line::from(vec![Span::styled(
-            wpm_line,
-            Style::default().fg(theme.untyped.to_ratatui()),
-        )]))
-        .alignment(Alignment::Left),
-        wpm_area,
-    );
+    if app.settings.show_live_stats {
+        let wpm_line = build_wpm_line(app);
+        let wpm_area = Rect::new(left_margin, p_area.bottom().saturating_add(1), p_width, 1);
+        f.render_widget(
+            Paragraph::new(Line::from(vec![Span::styled(
+                wpm_line,
+                Style::default().fg(theme.untyped.to_ratatui()),
+            )]))
+            .alignment(Alignment::Left),
+            wpm_area,
+        );
+    }
 
     // ── Bottom status hint ────────────────────────────────────────────
-    let hint_area = Rect::new(left_margin, w.height.saturating_sub(2), p_width, 1);
+    let hint_y = if app.settings.show_live_stats {
+        p_area.bottom().saturating_add(2)
+    } else {
+        p_area.bottom().saturating_add(1)
+    };
+    let hint_area = Rect::new(left_margin, w.height.saturating_sub(2).min(hint_y), p_width, 1);
     let hint = match &app.settings.mode {
         Mode::Time(s) => format!("Time: {}s  ·  Press Esc to quit  ·  R to restart", s),
         Mode::Words(_) => "Word mode  ·  Press Esc to quit  ·  R to restart".to_string(),
+        Mode::Zen => "Zen mode  ·  Enter to finish  ·  Esc to quit  ·  R to restart".to_string(),
     };
     f.render_widget(
         Paragraph::new(Line::from(vec![Span::styled(
@@ -215,6 +223,7 @@ fn build_wpm_line(app: &App) -> String {
                 let rem = (*target as usize).saturating_sub(words_typed);
                 rem as u32
             }
+            Mode::Zen => 0, // Zen mode has no remaining count
         };
         format!(
             "WPM: {:>5.1}   Acc: {:>5.1}%   ·  {:>3}{}",
@@ -375,16 +384,66 @@ fn render_history(f: &mut Frame, app: &App, theme: &Theme) {
 
 fn render_settings(f: &mut Frame, app: &App, theme: &Theme) {
     let w = f.area();
-    let text = match &app.settings.mode {
-        Mode::Time(s) => format!(
-            "\n  --- Settings ---\n\n  Current mode: Time ({s}s)\n\n  [1] 15s  ·  [2] 30s  ·  [3] 60s\n  [4] 25 words  ·  [5] 50 words  ·  [6] 100 words\n\n  Tab to switch · Esc to return"
-        ),
-        Mode::Words(wd) => format!(
-            "\n  --- Settings ---\n\n  Current mode: Words ({wd})\n\n  [1] 15s  ·  [2] 30s  ·  [3] 60s\n  [4] 25 words  ·  [5] 50 words  ·  [6] 100 words\n\n  Tab to switch · Esc to return"
-        ),
+
+    let mode_str = match &app.settings.mode {
+        Mode::Time(s) => format!("Time ({}s)", s),
+        Mode::Words(wd) => format!("Words ({})", wd),
+        Mode::Zen => "Zen (no timer)".to_string(),
     };
+
+    let passage_source_str = match &app.settings.passage_source {
+        crate::config::PassageSource::Bundled => "Bundled passages",
+        crate::config::PassageSource::CustomFile => "Custom file",
+        crate::config::PassageSource::RandomWords => "Random words",
+    };
+
+    let filters = &app.settings.char_filters;
+    let filter_status = if filters.letters_only {
+        "Letters only".to_string()
+    } else {
+        let mut parts = Vec::new();
+        if filters.no_capitals { parts.push("no capitals"); }
+        if filters.no_punctuation { parts.push("no punctuation"); }
+        if filters.no_numbers { parts.push("no numbers"); }
+        if parts.is_empty() { "None".to_string() } else { parts.join(", ") }
+    };
+
+    let text = format!(
+        "\
+\n  --- Settings ---\n\
+\n  Current mode: {}\
+\n  Passage source: {}\
+\n  Char filters: {}\
+\n  Zen mode: {}\
+\n  Punctuation mode: {}\
+\n  Numbers mode: {}\
+\n  Show live stats: {}\
+\n  Smooth caret: {}\
+\n  Sound: {}\
+\n  Keyboard layout: {}\
+\n\
+\n  [1] 15s  ·  [2] 30s  ·  [3] 60s\
+\n  [4] 25w  ·  [5] 50w  ·  [6] 100w  ·  [7] Zen\
+\n  [8] Bundled  ·  [9] Custom  ·  [0] Random\
+\n  [q] No caps  ·  [w] No punct  ·  [e] No nums  ·  [r] Letters only\
+\n  [t] Zen  ·  [y] Punct  ·  [u] Numbers  ·  [i] Live stats\
+\n  [o] Smooth  ·  [p] Sound\
+\n\
+\n  Tab to switch · Esc to return",
+        mode_str,
+        passage_source_str,
+        filter_status,
+        if app.settings.zen_mode { "ON" } else { "OFF" },
+        if app.settings.punctuation_mode { "ON" } else { "OFF" },
+        if app.settings.numbers_mode { "ON" } else { "OFF" },
+        if app.settings.show_live_stats { "ON" } else { "OFF" },
+        if app.settings.smooth_caret { "ON" } else { "OFF" },
+        if app.settings.sound { "ON" } else { "OFF" },
+        app.settings.keyboard_layout.to_uppercase(),
+    );
+
     let para = Paragraph::new(text)
-        .alignment(Alignment::Center)
+        .alignment(Alignment::Left)
         .style(Style::default().fg(theme.text.to_ratatui()));
     f.render_widget(para, w);
 }

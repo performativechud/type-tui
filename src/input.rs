@@ -1,4 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::io::Write;
 
 use crate::app::{App, Mode, Screen};
 
@@ -72,6 +73,141 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         {
             app.settings.mode = Mode::Words(100);
             app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('7')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.mode = Mode::Zen;
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        // Passage source keys
+        KeyCode::Char('8')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.passage_source = crate::config::PassageSource::Bundled;
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('9')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.passage_source = crate::config::PassageSource::CustomFile;
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('0')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.passage_source = crate::config::PassageSource::RandomWords;
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        // Character filter keys
+        KeyCode::Char('q')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.char_filters.no_capitals = !app.settings.char_filters.no_capitals;
+            // If letters_only is enabled, disable it
+            if app.settings.char_filters.letters_only {
+                app.settings.char_filters.letters_only = false;
+            }
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('w')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.char_filters.no_punctuation = !app.settings.char_filters.no_punctuation;
+            if app.settings.char_filters.letters_only {
+                app.settings.char_filters.letters_only = false;
+            }
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('e')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.char_filters.no_numbers = !app.settings.char_filters.no_numbers;
+            if app.settings.char_filters.letters_only {
+                app.settings.char_filters.letters_only = false;
+            }
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('r')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.char_filters.letters_only = !app.settings.char_filters.letters_only;
+            if app.settings.char_filters.letters_only {
+                // When letters_only is enabled, disable individual filters
+                app.settings.char_filters.no_capitals = false;
+                app.settings.char_filters.no_punctuation = false;
+                app.settings.char_filters.no_numbers = false;
+            }
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        // Toggle keys
+        KeyCode::Char('t')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.zen_mode = !app.settings.zen_mode;
+            if app.settings.zen_mode {
+                app.settings.mode = Mode::Zen;
+            }
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('y')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.punctuation_mode = !app.settings.punctuation_mode;
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('u')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.numbers_mode = !app.settings.numbers_mode;
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('i')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.show_live_stats = !app.settings.show_live_stats;
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('o')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.smooth_caret = !app.settings.smooth_caret;
+            app.restart();
+            app.save_config();
+            Action::None
+        }
+        KeyCode::Char('p')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.settings.sound = !app.settings.sound;
+            app.restart();
+            app.save_config();
             Action::None
         }
         // Printable characters: accept NONE or SHIFT modifiers only.
@@ -82,12 +218,22 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         {
             if matches!(app.screen, Screen::Typing) {
                 app.engine.input(ch);
+                if app.settings.sound {
+                    // Terminal bell
+                    print!("\x07");
+                    let _ = std::io::stdout().flush();
+                }
             }
             Action::None
         }
         KeyCode::Backspace => {
             if matches!(app.screen, Screen::Typing) {
                 app.engine.backspace();
+                if app.settings.sound {
+                    // Terminal bell
+                    print!("\x07");
+                    let _ = std::io::stdout().flush();
+                }
             }
             Action::None
         }
@@ -125,6 +271,10 @@ fn handle_enter(app: &mut App) -> Action {
             if app.engine.is_complete() {
                 app.restart();
                 app.screen = Screen::Typing;
+            }
+            // In Zen mode, Enter finalizes the test and shows results.
+            if matches!(app.settings.mode, Mode::Zen) {
+                app.finalize_requested = true;
             }
         }
         Screen::Results => {
