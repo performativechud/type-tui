@@ -47,12 +47,24 @@ impl Drop for TerminalGuard {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Parse CLI args before entering TUI
+    let cli = Cli::parse();
+
+    if cli.version {
+        println!("type-tui {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
     let mut guard = TerminalGuard::new();
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)?;
     terminal.clear()?;
 
     let mut app = app::App::new();
+
+    // Apply CLI overrides
+    apply_cli_overrides(&mut app, &cli);
+
     let data_dir = dirs::data_dir()
         .map(|d| d.join("type-tui"))
         .unwrap_or_else(|| std::path::PathBuf::from(".").join("type-tui"));
@@ -228,4 +240,165 @@ fn finalize_test(app: &mut app::App, data_dir: &std::path::Path) {
 
 fn flush(w: &mut impl io::Write) -> io::Result<()> {
     w.flush()
+}
+
+/// CLI argument parsing (manual, no extra deps).
+struct Cli {
+    time: Option<u32>,
+    words: Option<u32>,
+    zen: bool,
+    theme: Option<String>,
+    passage: Option<String>,
+    version: bool,
+}
+
+impl Cli {
+    fn parse() -> Self {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let mut cli = Cli {
+            time: None,
+            words: None,
+            zen: false,
+            theme: None,
+            passage: None,
+            version: false,
+        };
+
+        let mut i = 0;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--time" | "-t" => {
+                    if i + 1 < args.len() {
+                        if let Ok(v) = args[i + 1].parse() {
+                            cli.time = Some(v);
+                        }
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                "--words" | "-w" => {
+                    if i + 1 < args.len() {
+                        if let Ok(v) = args[i + 1].parse() {
+                            cli.words = Some(v);
+                        }
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                "--zen" | "-z" => {
+                    cli.zen = true;
+                    i += 1;
+                }
+                "--theme" => {
+                    if i + 1 < args.len() {
+                        cli.theme = Some(args[i + 1].clone());
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                "--passage" | "-p" => {
+                    if i + 1 < args.len() {
+                        cli.passage = Some(args[i + 1].clone());
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                "--version" | "-V" => {
+                    cli.version = true;
+                    i += 1;
+                }
+                "--help" | "-h" => {
+                    print_help();
+                    std::process::exit(0);
+                }
+                _ => {
+                    // Ignore unknown args
+                    i += 1;
+                }
+            }
+        }
+        cli
+    }
+}
+
+fn print_help() {
+    println!("type-tui - A minimalist, offline-first, Rust-based terminal typing test");
+    println!();
+    println!("USAGE:");
+    println!("    type-tui [OPTIONS]");
+    println!();
+    println!("OPTIONS:");
+    println!("    -t, --time <SECONDS>     Time mode duration (15-180)");
+    println!("    -w, --words <COUNT>      Word mode word count (10-500)");
+    println!("    -z, --zen                Zen mode (no timer)");
+    println!("    --theme <NAME>           Theme: default, catppuccin, monokai, dracula, nord");
+    println!("    -p, --passage <PATH>     Custom passage file path");
+    println!("    -V, --version            Print version");
+    println!("    -h, --help               Print help");
+}
+
+fn apply_cli_overrides(app: &mut app::App, cli: &Cli) {
+    // Time mode
+    if let Some(secs) = cli.time {
+        app.settings.mode = app::Mode::Time(secs.clamp(15, 180));
+        app.settings.zen_mode = false;
+    }
+    // Word mode
+    if let Some(count) = cli.words {
+        app.settings.mode = app::Mode::Words(count.clamp(10, 500));
+        app.settings.zen_mode = false;
+    }
+    // Zen mode (overrides time/words if set)
+    if cli.zen {
+        app.settings.mode = app::Mode::Zen;
+        app.settings.zen_mode = true;
+    }
+    // Theme
+    if let Some(theme) = &cli.theme
+        && crate::config::builtin_themes().contains_key(theme)
+    {
+        app.settings.theme = crate::config::get_theme(theme);
+    }
+    // Custom passage file
+    if let Some(path) = &cli.passage {
+        app.settings.custom_passage = path.clone();
+        app.settings.passage_source = crate::config::PassageSource::CustomFile;
+    }
+
+    // Recreate engine with new settings if any CLI overrides were applied
+    if cli.time.is_some()
+        || cli.words.is_some()
+        || cli.zen
+        || cli.theme.is_some()
+        || cli.passage.is_some()
+    {
+        let custom_passage = app.settings.custom_passage.clone();
+        let passage_source = app.settings.passage_source.clone();
+        let char_filters = app.settings.char_filters.clone();
+        let punctuation_mode = app.settings.punctuation_mode;
+        let numbers_mode = app.settings.numbers_mode;
+        let word_count = match &app.settings.mode {
+            app::Mode::Words(w) => *w,
+            _ => 50,
+        };
+        app.engine = app::App::new().engine; // This would lose the passage...
+        // Actually rebuild properly:
+        app.engine = crate::engine::Engine::new(app::App::fresh_passage(
+            &custom_passage,
+            &passage_source,
+            &char_filters,
+            punctuation_mode,
+            numbers_mode,
+            word_count,
+        ));
+        app.timer = crate::timer::Timer::new(app.settings.mode.clone());
+        app.test_start = None;
+        app.last_results = None;
+        app.words_before_passage = 0;
+        app.finalize_requested = false;
+    }
 }

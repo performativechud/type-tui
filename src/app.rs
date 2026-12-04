@@ -41,12 +41,8 @@ pub struct Settings {
     pub numbers_mode: bool,
     /// Show live stats
     pub show_live_stats: bool,
-    /// Smooth caret
-    pub smooth_caret: bool,
     /// Sound enabled
     pub sound: bool,
-    /// Keyboard layout
-    pub keyboard_layout: String,
 }
 
 #[derive(Debug)]
@@ -90,9 +86,7 @@ impl App {
         let punctuation_mode = cfg.is_punctuation_mode();
         let numbers_mode = cfg.is_numbers_mode();
         let show_live_stats = cfg.show_live_stats();
-        let smooth_caret = cfg.smooth_caret();
         let sound = cfg.sound_enabled();
-        let keyboard_layout = cfg.keyboard_layout().to_string();
         // Clone for fresh_passage call
         let passage_source_for_passage = passage_source.clone();
         let char_filters_for_passage = char_filters.clone();
@@ -108,9 +102,7 @@ impl App {
                 punctuation_mode,
                 numbers_mode,
                 show_live_stats,
-                smooth_caret,
                 sound,
-                keyboard_layout,
             },
             engine: Engine::new(Self::fresh_passage(
                 &custom_passage,
@@ -139,9 +131,7 @@ impl App {
         let punctuation_mode = self.settings.punctuation_mode;
         let numbers_mode = self.settings.numbers_mode;
         let show_live_stats = self.settings.show_live_stats;
-        let smooth_caret = self.settings.smooth_caret;
         let sound = self.settings.sound;
-        let keyboard_layout = self.settings.keyboard_layout.clone();
         // Clone for fresh_passage call
         let passage_source_for_passage = passage_source.clone();
         let char_filters_for_passage = char_filters.clone();
@@ -168,9 +158,7 @@ impl App {
         self.settings.punctuation_mode = punctuation_mode;
         self.settings.numbers_mode = numbers_mode;
         self.settings.show_live_stats = show_live_stats;
-        self.settings.smooth_caret = smooth_caret;
         self.settings.sound = sound;
-        self.settings.keyboard_layout = keyboard_layout;
     }
 
     /// Persist current settings to the config file on disk.
@@ -193,9 +181,7 @@ impl App {
             punctuation_mode: self.settings.punctuation_mode,
             numbers_mode: self.settings.numbers_mode,
             show_live_stats: self.settings.show_live_stats,
-            smooth_caret: self.settings.smooth_caret,
             sound: self.settings.sound,
-            keyboard_layout: self.settings.keyboard_layout.clone(),
         };
         let _ = cfg.save();
     }
@@ -214,11 +200,9 @@ impl App {
                 if !custom_passage.is_empty()
                     && let Ok(text) = std::fs::read_to_string(custom_passage)
                 {
-                    if let Some(first_line) = text.lines().next() {
-                        let t = first_line.trim();
-                        if !t.is_empty() {
-                            return crate::passages::apply_filters(t, char_filters);
-                        }
+                    let t = text.trim();
+                    if !t.is_empty() {
+                        return crate::passages::apply_filters(t, char_filters);
                     }
                 }
                 crate::passages::pick_passage_with_filters(char_filters)
@@ -227,11 +211,9 @@ impl App {
                 if !custom_passage.is_empty()
                     && let Ok(text) = std::fs::read_to_string(custom_passage)
                 {
-                    if let Some(first_line) = text.lines().next() {
-                        let t = first_line.trim();
-                        if !t.is_empty() {
-                            return crate::passages::apply_filters(t, char_filters);
-                        }
+                    let t = text.trim();
+                    if !t.is_empty() {
+                        return crate::passages::apply_filters(t, char_filters);
                     }
                 }
                 // Fallback to bundled

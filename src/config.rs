@@ -177,15 +177,9 @@ pub struct Config {
     /// Show live WPM/accuracy during test
     #[serde(default = "default_true")]
     pub show_live_stats: bool,
-    /// Smooth cursor animation
-    #[serde(default)]
-    pub smooth_caret: bool,
     /// Play sound on keystroke (terminal bell)
     #[serde(default)]
     pub sound: bool,
-    /// Keyboard layout for key highlighting (future use)
-    #[serde(default = "default_keyboard_layout")]
-    pub keyboard_layout: String,
 }
 
 fn default_mode() -> String {
@@ -209,9 +203,6 @@ fn default_passage_source() -> PassageSource {
 fn default_true() -> bool {
     true
 }
-fn default_keyboard_layout() -> String {
-    "qwerty".to_string()
-}
 
 impl Default for Config {
     fn default() -> Self {
@@ -227,9 +218,7 @@ impl Default for Config {
             punctuation_mode: false,
             numbers_mode: false,
             show_live_stats: true,
-            smooth_caret: false,
             sound: false,
-            keyboard_layout: "qwerty".to_string(),
         }
     }
 }
@@ -363,19 +352,9 @@ impl Config {
         self.show_live_stats
     }
 
-    /// Check if smooth caret is enabled.
-    pub fn smooth_caret(&self) -> bool {
-        self.smooth_caret
-    }
-
     /// Check if sound is enabled.
     pub fn sound_enabled(&self) -> bool {
         self.sound
-    }
-
-    /// Get keyboard layout.
-    pub fn keyboard_layout(&self) -> &str {
-        &self.keyboard_layout
     }
 }
 

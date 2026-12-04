@@ -1021,17 +1021,19 @@ const PUNCTUATION: &[&str] = &[
 
 /// Apply character filters to a passage.
 pub fn apply_filters(text: &str, filters: &crate::config::CharFilters) -> String {
-    let mut result = text.to_string();
+    // First, join all lines with spaces (handles multi-line custom passages)
+    let result = text.lines().collect::<Vec<_>>().join(" ");
 
     if filters.letters_only {
         // Keep only ASCII letters and spaces
-        result = result
+        let result = result
             .chars()
             .filter(|c| c.is_ascii_alphabetic() || c.is_whitespace())
-            .collect();
+            .collect::<String>();
         // Collapse multiple spaces
-        result = result.split_whitespace().collect::<Vec<_>>().join(" ");
+        result.split_whitespace().collect::<Vec<_>>().join(" ")
     } else {
+        let mut result = result;
         if filters.no_capitals {
             result = result.to_lowercase();
         }
@@ -1045,13 +1047,12 @@ pub fn apply_filters(text: &str, filters: &crate::config::CharFilters) -> String
             result = result.chars().filter(|c| !c.is_ascii_digit()).collect();
         }
         // Collapse multiple spaces
-        result = result.split_whitespace().collect::<Vec<_>>().join(" ");
+        result.split_whitespace().collect::<Vec<_>>().join(" ")
     }
-
-    result
 }
 
 /// Pick a random passage, applying filters if provided.
+#[allow(dead_code)]
 pub fn pick_passage() -> String {
     pick_passage_with_filters(&crate::config::CharFilters::default())
 }
@@ -1108,23 +1109,30 @@ pub fn generate_random_words(
         words.push(filtered_word);
 
         // Add some sentence-ending punctuation occasionally
-        if punctuation_mode && i > 0 && i % rng.gen_range(8..15) == 0 && rng.gen_bool(0.3)
-            && let Some(last) = words.last_mut() {
-                last.push_str(". ");
-            }
+        if punctuation_mode
+            && i > 0
+            && i % rng.gen_range(8..15) == 0
+            && rng.gen_bool(0.3)
+            && let Some(last) = words.last_mut()
+        {
+            last.push_str(". ");
+        }
     }
 
     // Capitalize first word if not filtering capitals
-    if !filters.no_capitals && !filters.letters_only
+    if !filters.no_capitals
+        && !filters.letters_only
         && let Some(first) = words.first_mut()
-            && let Some(c) = first.chars().next() {
-                *first = c.to_uppercase().collect::<String>() + &first[1..];
-            }
+        && let Some(c) = first.chars().next()
+    {
+        *first = c.to_uppercase().collect::<String>() + &first[1..];
+    }
 
     words.join(" ")
 }
 
 /// Get the number of bundled passages.
+#[allow(dead_code)]
 pub fn passage_count() -> usize {
     PASSAGES.len()
 }
@@ -1165,6 +1173,13 @@ mod tests {
             PASSAGES.iter().any(|s| **s == p),
             "picked passage not found in collection"
         );
+    }
+
+    #[test]
+    fn apply_filters_joins_multiple_lines() {
+        let filters = CharFilters::default();
+        let result = apply_filters("line one\nline two\nline three", &filters);
+        assert_eq!(result, "line one line two line three");
     }
 
     #[test]

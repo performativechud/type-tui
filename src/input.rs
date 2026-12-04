@@ -194,14 +194,6 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
             app.save_config();
             Action::None
         }
-        KeyCode::Char('o')
-            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
-        {
-            app.settings.smooth_caret = !app.settings.smooth_caret;
-            app.restart();
-            app.save_config();
-            Action::None
-        }
         KeyCode::Char('p')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {

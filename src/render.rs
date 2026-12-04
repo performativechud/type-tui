@@ -9,6 +9,7 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 
 use crate::app::{App, Mode, Screen};
 use crate::config::Theme;
+//use unicode_width::UnicodeWidthStr;
 
 /// Maximum column width for the paragraph text block.
 /// Leaves generous margins on either side of the centered text.
@@ -436,16 +437,14 @@ fn render_settings(f: &mut Frame, app: &App, theme: &Theme) {
 \n  Punctuation mode: {}\
 \n  Numbers mode: {}\
 \n  Show live stats: {}\
-\n  Smooth caret: {}\
 \n  Sound: {}\
-\n  Keyboard layout: {}\
 \n\
 \n  [1] 15s  ·  [2] 30s  ·  [3] 60s\
 \n  [4] 25w  ·  [5] 50w  ·  [6] 100w  ·  [7] Zen\
 \n  [8] Bundled  ·  [9] Custom  ·  [0] Random\
 \n  [q] No caps  ·  [w] No punct  ·  [e] No nums  ·  [r] Letters only\
 \n  [t] Zen  ·  [y] Punct  ·  [u] Numbers  ·  [i] Live stats\
-\n  [o] Smooth  ·  [p] Sound\
+\n  [p] Sound\
 \n\
 \n  Tab to switch · Esc to return",
         mode_str,
@@ -467,13 +466,7 @@ fn render_settings(f: &mut Frame, app: &App, theme: &Theme) {
         } else {
             "OFF"
         },
-        if app.settings.smooth_caret {
-            "ON"
-        } else {
-            "OFF"
-        },
         if app.settings.sound { "ON" } else { "OFF" },
-        app.settings.keyboard_layout.to_uppercase(),
     );
 
     let para = Paragraph::new(text)
