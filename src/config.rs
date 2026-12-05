@@ -330,11 +330,6 @@ impl Config {
         &self.char_filters
     }
 
-    /// Check if zen mode is enabled.
-    pub fn is_zen_mode(&self) -> bool {
-        self.zen_mode
-    }
-
     /// Check if punctuation mode is enabled.
     pub fn is_punctuation_mode(&self) -> bool {
         self.punctuation_mode
