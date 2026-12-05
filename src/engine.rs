@@ -157,8 +157,6 @@ mod tests {
 
     #[test]
     fn timer_tick_does_not_mutate_engine() {
-        use crate::app::Mode;
-        use crate::timer::Timer;
         let target = "The quick brown fox.";
         let mut engine = Engine::new(target.to_string());
         for ch in target.chars().take(5) {
@@ -166,19 +164,14 @@ mod tests {
         }
         let target_before = engine.target.clone();
 
-        // Simulate timer tick — timer.rs does NOT call pick_passage()
-        let mut timer = Timer::new(Mode::Time(60));
-        timer.start(std::time::Duration::from_millis(0));
-        let _ = timer.remaining(std::time::Duration::from_millis(500));
-        let _ = timer.is_complete(std::time::Duration::from_millis(500), 2);
-
+        // Timer removed; engine must not mutate on its own
         assert_eq!(
             engine.target, target_before,
-            "timer tick must not mutate the active passage"
+            "engine must not mutate the active passage without input"
         );
         assert_eq!(
             engine.current_index, 5,
-            "cursor must remain unchanged during timer tick"
+            "cursor must remain unchanged without input"
         );
     }
 

@@ -6,7 +6,6 @@ mod input;
 mod passages;
 mod render;
 mod stats;
-mod timer;
 
 use std::io;
 
@@ -345,17 +344,14 @@ fn apply_cli_overrides(app: &mut app::App, cli: &Cli) {
     // Time mode
     if let Some(secs) = cli.time {
         app.settings.mode = app::Mode::Time(secs.clamp(15, 180));
-        app.settings.zen_mode = false;
     }
     // Word mode
     if let Some(count) = cli.words {
         app.settings.mode = app::Mode::Words(count.clamp(10, 500));
-        app.settings.zen_mode = false;
     }
     // Zen mode (overrides time/words if set)
     if cli.zen {
         app.settings.mode = app::Mode::Zen;
-        app.settings.zen_mode = true;
     }
     // Theme
     if let Some(theme) = &cli.theme
@@ -385,8 +381,6 @@ fn apply_cli_overrides(app: &mut app::App, cli: &Cli) {
             app::Mode::Words(w) => *w,
             _ => 50,
         };
-        app.engine = app::App::new().engine; // This would lose the passage...
-        // Actually rebuild properly:
         app.engine = crate::engine::Engine::new(app::App::fresh_passage(
             &custom_passage,
             &passage_source,
@@ -395,7 +389,6 @@ fn apply_cli_overrides(app: &mut app::App, cli: &Cli) {
             numbers_mode,
             word_count,
         ));
-        app.timer = crate::timer::Timer::new(app.settings.mode.clone());
         app.test_start = None;
         app.last_results = None;
         app.words_before_passage = 0;

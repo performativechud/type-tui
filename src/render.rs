@@ -9,7 +9,6 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 
 use crate::app::{App, Mode, Screen};
 use crate::config::Theme;
-//use unicode_width::UnicodeWidthStr;
 
 /// Maximum column width for the paragraph text block.
 /// Leaves generous margins on either side of the centered text.
@@ -98,9 +97,9 @@ fn render_typing(f: &mut Frame, app: &App, theme: &Theme) {
         1,
     );
     let hint = match &app.settings.mode {
-        Mode::Time(s) => format!("Time: {}s  ·  Press Esc to quit  ·  R to restart", s),
-        Mode::Words(_) => "Word mode  ·  Press Esc to quit  ·  R to restart".to_string(),
-        Mode::Zen => "Zen mode  ·  Enter to finish  ·  Esc to quit  ·  R to restart".to_string(),
+        Mode::Time(s) => format!("Time: {}s  ·  Press Esc to quit  ·  Ctrl+R to restart", s),
+        Mode::Words(_) => "Word mode  ·  Press Esc to quit  ·  Ctrl+R to restart".to_string(),
+        Mode::Zen => "Zen mode  ·  Enter to finish  ·  Esc to quit  ·  Ctrl+R to restart".to_string(),
     };
     f.render_widget(
         Paragraph::new(Line::from(vec![Span::styled(
@@ -427,6 +426,8 @@ fn render_settings(f: &mut Frame, app: &App, theme: &Theme) {
         }
     };
 
+    let is_zen = matches!(app.settings.mode, Mode::Zen);
+
     let text = format!(
         "\
 \n  --- Settings ---\n\
@@ -450,7 +451,7 @@ fn render_settings(f: &mut Frame, app: &App, theme: &Theme) {
         mode_str,
         passage_source_str,
         filter_status,
-        if app.settings.zen_mode { "ON" } else { "OFF" },
+        if is_zen { "ON" } else { "OFF" },
         if app.settings.punctuation_mode {
             "ON"
         } else {

@@ -259,7 +259,6 @@ impl Config {
     }
 
     /// Load config from a specific path, or return defaults if missing/invalid.
-    #[allow(dead_code)]
     pub fn load_from(path: &Path) -> Self {
         if !path.exists() {
             return Self::default();
@@ -284,7 +283,6 @@ impl Config {
     }
 
     /// Save config to a specific path, creating parent directories if needed.
-    #[allow(dead_code)]
     pub fn save_to(&self, path: &Path) -> Result<(), std::io::Error> {
         let path = path.to_path_buf();
         if let Some(parent) = path.parent() {

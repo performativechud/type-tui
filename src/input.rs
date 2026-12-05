@@ -162,8 +162,10 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         KeyCode::Char('t')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
-            app.settings.zen_mode = !app.settings.zen_mode;
-            if app.settings.zen_mode {
+            let is_zen = matches!(app.settings.mode, Mode::Zen);
+            if is_zen {
+                app.settings.mode = Mode::Time(30);
+            } else {
                 app.settings.mode = Mode::Zen;
             }
             app.restart();
@@ -257,16 +259,17 @@ fn handle_tab(app: &mut App) -> Action {
 fn handle_enter(app: &mut App) -> Action {
     match app.screen {
         Screen::Typing => {
+            // In Zen mode, Enter finalizes the test and shows results.
+            // Must finalize BEFORE restart to capture current engine state.
+            if matches!(app.settings.mode, Mode::Zen) {
+                app.finalize_requested = true;
+            }
             // If the engine is complete and the user presses Enter,
             // restart immediately (e.g., after completing a word-mode target
             // before the main loop has a chance to finalize on the next frame).
-            if app.engine.is_complete() {
+            else if app.engine.is_complete() {
                 app.restart();
                 app.screen = Screen::Typing;
-            }
-            // In Zen mode, Enter finalizes the test and shows results.
-            if matches!(app.settings.mode, Mode::Zen) {
-                app.finalize_requested = true;
             }
         }
         Screen::Results => {

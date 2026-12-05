@@ -2,7 +2,6 @@ use crate::{
     config::{Config, get_theme},
     engine::Engine,
     history::HistoryEntry,
-    timer::Timer,
 };
 use std::time::Instant;
 
@@ -33,8 +32,6 @@ pub struct Settings {
     pub passage_source: crate::config::PassageSource,
     /// Character filters
     pub char_filters: crate::config::CharFilters,
-    /// Zen mode
-    pub zen_mode: bool,
     /// Punctuation mode
     pub punctuation_mode: bool,
     /// Numbers mode
@@ -50,7 +47,6 @@ pub struct App {
     pub screen: Screen,
     pub settings: Settings,
     pub engine: Engine,
-    pub timer: Timer,
     /// Wall-clock instant when the test started; None while idle/not-started.
     pub test_start: Option<Instant>,
     pub last_results: Option<LastResults>,
@@ -82,7 +78,6 @@ impl App {
         let theme = get_theme(&cfg.theme);
         let passage_source = cfg.get_passage_source().clone();
         let char_filters = cfg.get_char_filters().clone();
-        let zen_mode = cfg.is_zen_mode();
         let punctuation_mode = cfg.is_punctuation_mode();
         let numbers_mode = cfg.is_numbers_mode();
         let show_live_stats = cfg.show_live_stats();
@@ -98,7 +93,6 @@ impl App {
                 theme,
                 passage_source,
                 char_filters,
-                zen_mode,
                 punctuation_mode,
                 numbers_mode,
                 show_live_stats,
@@ -112,7 +106,6 @@ impl App {
                 numbers_mode,
                 cfg.word_count,
             )),
-            timer: Timer::new(mode),
             test_start: None,
             last_results: None,
             history: Vec::new(),
@@ -127,7 +120,6 @@ impl App {
         let theme = self.settings.theme.clone();
         let passage_source = self.settings.passage_source.clone();
         let char_filters = self.settings.char_filters.clone();
-        let zen_mode = self.settings.zen_mode;
         let punctuation_mode = self.settings.punctuation_mode;
         let numbers_mode = self.settings.numbers_mode;
         let show_live_stats = self.settings.show_live_stats;
@@ -146,7 +138,6 @@ impl App {
                 _ => 50, // default word count
             },
         ));
-        self.timer = Timer::new(mode);
         self.test_start = None;
         self.last_results = None;
         self.words_before_passage = 0;
@@ -154,7 +145,6 @@ impl App {
         self.settings.theme = theme;
         self.settings.passage_source = passage_source;
         self.settings.char_filters = char_filters;
-        self.settings.zen_mode = zen_mode;
         self.settings.punctuation_mode = punctuation_mode;
         self.settings.numbers_mode = numbers_mode;
         self.settings.show_live_stats = show_live_stats;
@@ -166,7 +156,7 @@ impl App {
         let (mode_str, duration, word_count) = match &self.settings.mode {
             Mode::Time(d) => ("time", *d, 0),
             Mode::Words(w) => ("words", 0, *w),
-            Mode::Zen => ("time", 0, 0), // zen mode saves as time mode, zen_mode flag stored separately
+            Mode::Zen => ("zen", 0, 0),
         };
         let cfg = Config::load();
         let cfg = Config {
@@ -177,7 +167,7 @@ impl App {
             passage_source: self.settings.passage_source.clone(),
             custom_passage: cfg.custom_passage,
             char_filters: self.settings.char_filters.clone(),
-            zen_mode: self.settings.zen_mode,
+            zen_mode: matches!(self.settings.mode, Mode::Zen),
             punctuation_mode: self.settings.punctuation_mode,
             numbers_mode: self.settings.numbers_mode,
             show_live_stats: self.settings.show_live_stats,
@@ -197,14 +187,6 @@ impl App {
     ) -> String {
         match passage_source {
             crate::config::PassageSource::Bundled => {
-                if !custom_passage.is_empty()
-                    && let Ok(text) = std::fs::read_to_string(custom_passage)
-                {
-                    let t = text.trim();
-                    if !t.is_empty() {
-                        return crate::passages::apply_filters(t, char_filters);
-                    }
-                }
                 crate::passages::pick_passage_with_filters(char_filters)
             }
             crate::config::PassageSource::CustomFile => {
@@ -306,20 +288,15 @@ mod tests {
 
     #[test]
     fn app_timer_tick_does_not_replace_passage() {
-        use crate::app::Mode;
-        use crate::timer::Timer;
         let mut app = App::new();
         let target = app.engine.target.clone();
         for ch in target.chars().take(3) {
             app.engine.input(ch);
         }
-        // Simulate timer tick (no pick_passage call)
-        let mut timer = Timer::new(Mode::Time(60));
-        timer.start(std::time::Duration::from_millis(0));
-        let _ = timer.remaining(std::time::Duration::from_millis(1000));
+        // Timer is removed; test verifies passage stability across frames.
         assert_eq!(
             app.engine.target, target,
-            "timer tick must not replace the active passage"
+            "passage must not change during simulated frame"
         );
         assert_eq!(app.engine.current_index, 3, "cursor must be preserved");
     }
