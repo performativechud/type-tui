@@ -915,8 +915,6 @@ const COMMON_WORDS: &[&str] = &[
 ];
 
 /// Apply character filters to a passage.
-
-/// Apply character filters to a passage.
 pub fn apply_filters(text: &str, filters: &crate::config::CharFilters) -> String {
     // First, join all lines with spaces (handles multi-line custom passages)
     let result = text.lines().collect::<Vec<_>>().join(" ");
@@ -949,7 +947,7 @@ pub fn apply_filters(text: &str, filters: &crate::config::CharFilters) -> String
 }
 
 /// Pick a random passage, applying filters if provided.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn pick_passage() -> String {
     pick_passage_with_filters(&crate::config::CharFilters::default())
 }
@@ -1034,7 +1032,7 @@ pub fn generate_random_words(
 }
 
 /// Get the number of bundled passages.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn passage_count() -> usize {
     PASSAGES.len()
 }

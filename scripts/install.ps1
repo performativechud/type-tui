@@ -24,6 +24,32 @@ Write-Host "Installing $BINARY for $TARGET..."
 # Create install directory
 New-Item -ItemType Directory -Force -Path $INSTALL_DIR | Out-Null
 
+function Build-FromSource([string]$Ref) {
+    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+        Write-Error "cargo not found. Please install Rust first: https://rustup.rs/"
+        exit 1
+    }
+    Write-Host "Building from source..."
+    $TMPDIR = [System.IO.Path]::GetTempPath() + "type-tui-build"
+    if (Test-Path $TMPDIR) { Remove-Item $TMPDIR -Recurse -Force }
+    New-Item -ItemType Directory -Path $TMPDIR | Out-Null
+    if ($Ref) {
+        git clone --depth 1 --branch $Ref "https://github.com/$REPO.git" "$TMPDIR/$REPO"
+    }
+    else {
+        git clone --depth 1 "https://github.com/$REPO.git" "$TMPDIR/$REPO"
+    }
+    Push-Location "$TMPDIR/$REPO"
+    try {
+        cargo build --release
+        Copy-Item "target/release/$BINARY.exe" "$INSTALL_DIR/$BINARY.exe"
+    }
+    finally {
+        Pop-Location
+    }
+    Remove-Item $TMPDIR -Recurse -Force
+}
+
 # Get latest release version
 try {
     $RELEASE = Invoke-RestMethod -Uri "$GITHUB_API/releases/latest" -ErrorAction Stop
@@ -35,47 +61,39 @@ catch {
 }
 
 if ($null -eq $VERSION) {
-    # Build from source
-    if (Get-Command cargo -ErrorAction SilentlyContinue) {
-        Write-Host "Building from source..."
-        $TMPDIR = [System.IO.Path]::GetTempPath() + "type-tui-build"
-        if (Test-Path $TMPDIR) { Remove-Item $TMPDIR -Recurse -Force }
-        New-Item -ItemType Directory -Path $TMPDIR | Out-Null
-        git clone --depth 1 "https://github.com/$REPO.git" "$TMPDIR/$REPO"
-        Set-Location "$TMPDIR/$REPO"
-        cargo build --release
-        Copy-Item "target/release/$BINARY.exe" "$INSTALL_DIR/$BINARY.exe"
-        Remove-Item $TMPDIR -Recurse -Force
-    }
-    else {
-        Write-Error "cargo not found. Please install Rust first: https://rustup.rs/"
-        exit 1
-    }
+    Build-FromSource $null
 }
 else {
     # Download pre-built binary
-    $ASSET_NAME = "$BINARY.exe"
-    $DOWNLOAD_URL = "https://github.com/$REPO/releases/download/$VERSION/$ASSET_NAME"
+    $ASSET_NAME = "$BINARY-$TARGET.exe"
+    $BASE_URL = "https://github.com/$REPO/releases/download/$VERSION"
+    $DOWNLOAD_URL = "$BASE_URL/$ASSET_NAME"
+    $SUMS_FILE = "$INSTALL_DIR\.type-tui-SHA256SUMS"
+    $DEST = "$INSTALL_DIR/$BINARY.exe"
 
     Write-Host "Downloading $DOWNLOAD_URL..."
+    $downloaded = $true
     try {
-        Invoke-WebRequest -Uri $DOWNLOAD_URL -OutFile "$INSTALL_DIR/$ASSET_NAME" -ErrorAction Stop
+        Invoke-WebRequest -Uri $DOWNLOAD_URL -OutFile $DEST -ErrorAction Stop
+        Invoke-WebRequest -Uri "$BASE_URL/SHA256SUMS" -OutFile $SUMS_FILE -ErrorAction Stop
     }
     catch {
+        $downloaded = $false
+    }
+
+    if (-not $downloaded) {
+        Remove-Item $DEST -Force -ErrorAction SilentlyContinue
+        Remove-Item $SUMS_FILE -Force -ErrorAction SilentlyContinue
         Write-Warning "Download failed. Falling back to building from source..."
-        if (Get-Command cargo -ErrorAction SilentlyContinue) {
-            Write-Host "Building from source..."
-            $TMPDIR = [System.IO.Path]::GetTempPath() + "type-tui-build"
-            if (Test-Path $TMPDIR) { Remove-Item $TMPDIR -Recurse -Force }
-            New-Item -ItemType Directory -Path $TMPDIR | Out-Null
-            git clone --depth 1 "https://github.com/$REPO.git" "$TMPDIR/$REPO"
-            Set-Location "$TMPDIR/$REPO"
-            cargo build --release
-            Copy-Item "target/release/$BINARY.exe" "$INSTALL_DIR/$BINARY.exe"
-            Remove-Item $TMPDIR -Recurse -Force
-        }
-        else {
-            Write-Error "cargo not found. Please install Rust first: https://rustup.rs/"
+        Build-FromSource $VERSION
+    }
+    else {
+        $ACTUAL = (Get-FileHash -Algorithm SHA256 -Path $DEST).Hash.ToLower()
+        $EXPECTED = (Get-Content $SUMS_FILE | Where-Object { $_ -match "  $([regex]::Escape($ASSET_NAME))$" } | ForEach-Object { ($_ -split '\s+')[0] }) -join ""
+        Remove-Item $SUMS_FILE -Force
+        if (-not $EXPECTED -or $ACTUAL -ne $EXPECTED.ToLower()) {
+            Remove-Item $DEST -Force -ErrorAction SilentlyContinue
+            Write-Host "Error: checksum verification failed for $ASSET_NAME. Aborting."
             exit 1
         }
     }

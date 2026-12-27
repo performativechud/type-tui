@@ -2,12 +2,13 @@
 //! Handles loading/saving TOML config from XDG config directory.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 /// A color theme for the TUI.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Theme {
     /// Background color (nearly black)
     pub bg: Color,
@@ -21,8 +22,8 @@ pub struct Theme {
     pub accent: Color,
 }
 
-/// RGB color for serialization.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// RGB color.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Color {
     pub r: u8,
     pub g: u8,
@@ -107,6 +108,11 @@ pub fn builtin_themes() -> std::collections::HashMap<String, Theme> {
     themes
 }
 
+/// Built-in theme names in display order, used for cycling.
+pub fn theme_names() -> Vec<&'static str> {
+    vec!["default", "catppuccin", "monokai", "dracula", "nord"]
+}
+
 /// Get a theme by name, falling back to default.
 pub fn get_theme(name: &str) -> Theme {
     builtin_themes()
@@ -165,9 +171,6 @@ pub struct Config {
     /// Character filters for passage generation
     #[serde(default)]
     pub char_filters: CharFilters,
-    /// Zen mode: no timer, type until you stop
-    #[serde(default)]
-    pub zen_mode: bool,
     /// Punctuation mode: include extra punctuation in random words
     #[serde(default)]
     pub punctuation_mode: bool,
@@ -214,7 +217,6 @@ impl Default for Config {
             passage_source: PassageSource::Bundled,
             custom_passage: "".to_string(),
             char_filters: CharFilters::default(),
-            zen_mode: false,
             punctuation_mode: false,
             numbers_mode: false,
             show_live_stats: true,
@@ -259,6 +261,7 @@ impl Config {
     }
 
     /// Load config from a specific path, or return defaults if missing/invalid.
+    #[cfg(test)]
     pub fn load_from(path: &Path) -> Self {
         if !path.exists() {
             return Self::default();
@@ -283,6 +286,7 @@ impl Config {
     }
 
     /// Save config to a specific path, creating parent directories if needed.
+    #[cfg(test)]
     pub fn save_to(&self, path: &Path) -> Result<(), std::io::Error> {
         let path = path.to_path_buf();
         if let Some(parent) = path.parent() {
@@ -291,7 +295,7 @@ impl Config {
 
         let content = toml::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        fs::write(path, content)
+        write_atomic(&path, &content)
     }
 
     /// Save config to the XDG config directory.
@@ -305,18 +309,15 @@ impl Config {
         }
         let content = toml::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        fs::write(path, content)
+        write_atomic(&path, &content)
     }
 
-    /// Get the effective mode as a Mode enum.
+    /// Get the effective mode as a Mode enum. `mode` is the single source of truth.
     pub fn get_mode(&self) -> crate::app::Mode {
-        if self.zen_mode {
-            crate::app::Mode::Zen
-        } else {
-            match self.mode.as_str() {
-                "words" => crate::app::Mode::Words(self.word_count),
-                _ => crate::app::Mode::Time(self.duration),
-            }
+        match self.mode.as_str() {
+            "zen" => crate::app::Mode::Zen,
+            "words" => crate::app::Mode::Words(self.word_count),
+            _ => crate::app::Mode::Time(self.duration),
         }
     }
 
@@ -351,6 +352,13 @@ impl Config {
     }
 }
 
+/// Write a file without truncating the old one on failure: temp file, then rename.
+fn write_atomic(path: &Path, content: &str) -> Result<(), std::io::Error> {
+    let tmp = path.with_extension("toml.tmp");
+    fs::write(&tmp, content)?;
+    fs::rename(&tmp, path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,11 +374,8 @@ mod tests {
         let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let temp_dir = env::temp_dir().join(format!("type-tui-test-{}", n));
         fs::create_dir_all(&temp_dir).unwrap();
-        // Override XDG_CONFIG_HOME for this test
-        unsafe { env::set_var("XDG_CONFIG_HOME", &temp_dir) };
         f(&temp_dir);
         fs::remove_dir_all(&temp_dir).ok();
-        unsafe { env::remove_var("XDG_CONFIG_HOME") };
     }
 
     #[test]
@@ -468,7 +473,7 @@ mod tests {
 
         // Test zen mode
         let cfg = Config {
-            zen_mode: true,
+            mode: "zen".to_string(),
             ..Default::default()
         };
         assert!(matches!(cfg.get_mode(), crate::app::Mode::Zen));

@@ -41,33 +41,27 @@ impl History {
         Ok(history)
     }
 
-    #[allow(dead_code)]
     pub fn save<P: AsRef<Path>>(&self, path: P) -> Result<(), String> {
         let dir = path.as_ref();
         fs::create_dir_all(dir).map_err(|e| format!("Failed to create data directory: {e}"))?;
         let file_path = dir.join("history.json");
         let content = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize history: {e}"))?;
-        fs::write(&file_path, content).map_err(|e| format!("Failed to write history file: {e}"))?;
+        // Temp file + rename: a crash mid-write must not truncate the old history.
+        let tmp = dir.join("history.json.tmp");
+        fs::write(&tmp, content).map_err(|e| format!("Failed to write history file: {e}"))?;
+        fs::rename(&tmp, &file_path).map_err(|e| format!("Failed to replace history file: {e}"))?;
         Ok(())
     }
 
-    #[allow(dead_code)]
-    pub fn add_entry(&mut self, entry: HistoryEntry) {
-        self.entries.push(entry);
-    }
-
-    #[allow(dead_code)]
     pub fn highest_wpm(&self) -> f64 {
         self.entries.iter().map(|e| e.wpm).fold(0.0, f64::max)
     }
 
-    #[allow(dead_code)]
     pub fn best_accuracy(&self) -> f64 {
         self.entries.iter().map(|e| e.accuracy).fold(0.0, f64::max)
     }
 
-    #[allow(dead_code)]
     pub fn best_per_duration(&self) -> HashMap<u32, f64> {
         let mut map = HashMap::new();
         for entry in &self.entries {
@@ -81,7 +75,6 @@ impl History {
         map
     }
 
-    #[allow(dead_code)]
     pub fn best_per_word(&self) -> HashMap<u32, f64> {
         let mut map = HashMap::new();
         for entry in &self.entries {
@@ -95,19 +88,17 @@ impl History {
         map
     }
 
-    #[allow(dead_code)]
     pub fn best_wpm_overall(&self) -> Option<f64> {
         let max = self.highest_wpm();
         if max > 0.0 { Some(max) } else { None }
     }
 
-    #[allow(dead_code)]
     pub fn best_accuracy_overall(&self) -> Option<f64> {
         let max = self.best_accuracy();
         if max > 0.0 { Some(max) } else { None }
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn best_wpm_for_mode(&self, mode_filter: &str) -> Option<f64> {
         self.entries
             .iter()
@@ -117,13 +108,6 @@ impl History {
                 None => Some(val),
                 Some(prev) => Some(f64::max(prev, val)),
             })
-    }
-
-    #[allow(dead_code)]
-    pub fn sorted_newest_first(&self) -> Vec<&HistoryEntry> {
-        let mut indexed: Vec<_> = self.entries.iter().enumerate().collect();
-        indexed.sort_by_key(|a| std::cmp::Reverse(a.0));
-        indexed.iter().map(|(_, e)| *e).collect()
     }
 }
 

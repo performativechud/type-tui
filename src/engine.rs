@@ -7,7 +7,11 @@ pub enum CharStatus {
 
 #[derive(Debug, Clone)]
 pub struct Engine {
+    /// Test-only mirror of `chars`, so tests can assert the passage never changes.
+    #[cfg(test)]
     pub target: String,
+    /// Cached target chars; avoids re-collecting the string on every keystroke.
+    chars: Vec<char>,
     pub typed: Vec<char>,
     pub statuses: Vec<CharStatus>,
     pub current_index: usize,
@@ -19,9 +23,12 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(target: String) -> Self {
-        let len = target.chars().count();
+        let chars: Vec<char> = target.chars().collect();
+        let len = chars.len();
         Self {
+            #[cfg(test)]
             target,
+            chars,
             typed: Vec::new(),
             statuses: vec![CharStatus::Untouched; len],
             current_index: 0,
@@ -31,8 +38,26 @@ impl Engine {
         }
     }
 
-    pub fn target_chars(&self) -> Vec<char> {
-        self.target.chars().collect()
+    pub fn target_chars(&self) -> &[char] {
+        &self.chars
+    }
+
+    /// Replace the passage and reset all typing state. Used by tests.
+    #[cfg(test)]
+    pub fn set_target(&mut self, target: String) {
+        self.chars = target.chars().collect();
+        self.statuses = vec![CharStatus::Untouched; self.chars.len()];
+        self.target = target;
+        self.typed.clear();
+        self.current_index = 0;
+        self.start_time = None;
+        self.end_time = None;
+        self.keystroke_times.clear();
+    }
+
+    /// The character expected at the cursor, if the passage is not finished.
+    pub fn expected(&self) -> Option<char> {
+        self.chars.get(self.current_index).copied()
     }
 
     pub fn input(&mut self, ch: char) {
@@ -41,16 +66,15 @@ impl Engine {
         }
         // Record timestamp for each keystroke (used for consistency/burst metrics)
         self.keystroke_times.push(std::time::Instant::now());
-        let tc = self.target_chars();
-        if self.current_index < tc.len() {
+        if self.current_index < self.chars.len() {
             self.typed.push(ch);
-            self.statuses[self.current_index] = if ch == tc[self.current_index] {
+            self.statuses[self.current_index] = if ch == self.chars[self.current_index] {
                 CharStatus::Correct
             } else {
                 CharStatus::Incorrect
             };
             self.current_index += 1;
-            if self.current_index >= tc.len() {
+            if self.current_index >= self.chars.len() {
                 self.end_time = Some(std::time::Instant::now());
             }
         }
@@ -62,13 +86,13 @@ impl Engine {
             self.typed.pop();
             self.statuses[self.current_index] = CharStatus::Untouched;
             self.end_time = None;
-            // Record timestamp for backspace as well (it's a keystroke)
-            self.keystroke_times.push(std::time::Instant::now());
+            // No timestamp: consistency and burst measure typing speed, and a
+            // correction is not a character typed.
         }
     }
 
     pub fn is_complete(&self) -> bool {
-        self.end_time.is_some() || self.current_index >= self.target_chars().len()
+        self.end_time.is_some() || self.current_index >= self.chars.len()
     }
 
     pub fn elapsed_seconds(&self) -> f64 {
@@ -224,6 +248,18 @@ mod tests {
         engine.input('C'); // beyond target length
         assert_eq!(engine.typed.len(), 2, "input past target must not push");
         assert_eq!(engine.current_index, 2);
+    }
+
+    #[test]
+    fn backspace_does_not_count_as_typed_character() {
+        let mut engine = Engine::new("ab".to_string());
+        engine.input('a');
+        engine.backspace();
+        assert_eq!(
+            engine.keystroke_times.len(),
+            1,
+            "backspace must not feed the consistency/burst metrics"
+        );
     }
 
     #[test]

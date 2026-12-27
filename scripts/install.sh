@@ -30,45 +30,54 @@ echo "Installing ${BINARY} for ${TARGET}..."
 # Create install directory
 mkdir -p "${INSTALL_DIR}"
 
-# Get latest release version
-VERSION=$(curl -fsSL "${GITHUB_API}/releases/latest" | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)
-
-if [[ -z "${VERSION}" ]]; then
-    echo "Error: Could not fetch latest release. Falling back to building from source..."
-    if command -v cargo >/dev/null 2>&1; then
-        echo "Building from source..."
-        TMPDIR="$(mktemp -d)"
-        git clone --depth 1 "https://github.com/${REPO}.git" "${TMPDIR}/${REPO}"
-        cd "${TMPDIR}/${REPO}"
-        cargo build --release
-        cp "target/release/${BINARY}" "${INSTALL_DIR}/${BINARY}"
-        rm -rf "${TMPDIR}"
-    else
+build_from_source() {
+    if ! command -v cargo >/dev/null 2>&1; then
         echo "Error: cargo not found. Please install Rust first: https://rustup.rs/"
         exit 1
     fi
-else
-    # Download pre-built binary (asset name is just the binary name, not target-specific)
-    ASSET_NAME="${BINARY}"
-    DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET_NAME}"
-
-    echo "Downloading ${DOWNLOAD_URL}..."
-    if curl -fsSL "${DOWNLOAD_URL}" -o "${INSTALL_DIR}/${BINARY}"; then
-        chmod +x "${INSTALL_DIR}/${BINARY}"
+    echo "Building from source..."
+    local tmp
+    tmp="$(mktemp -d)"
+    if [[ -n "${1:-}" ]]; then
+        git clone --depth 1 --branch "$1" "https://github.com/${REPO}.git" "${tmp}/${REPO}"
     else
-        echo "Error: Download failed. Falling back to building from source..."
-        if command -v cargo >/dev/null 2>&1; then
-            echo "Building from source..."
-            TMPDIR="$(mktemp -d)"
-            git clone --depth 1 "https://github.com/${REPO}.git" "${TMPDIR}/${REPO}"
-            cd "${TMPDIR}/${REPO}"
-            cargo build --release
-            cp "target/release/${BINARY}" "${INSTALL_DIR}/${BINARY}"
-            rm -rf "${TMPDIR}"
+        git clone --depth 1 "https://github.com/${REPO}.git" "${tmp}/${REPO}"
+    fi
+    (cd "${tmp}/${REPO}" && cargo build --release)
+    cp "${tmp}/${REPO}/target/release/${BINARY}" "${INSTALL_DIR}/${BINARY}"
+    rm -rf "${tmp}"
+}
+
+# Get latest release version
+VERSION=$(curl -fsSL "${GITHUB_API}/releases/latest" | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 || true)
+
+if [[ -z "${VERSION}" ]]; then
+    echo "Error: Could not fetch latest release. Falling back to building from source..."
+    build_from_source
+else
+    ASSET_NAME="${BINARY}-${TARGET}"
+    BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+    echo "Downloading ${BASE_URL}/${ASSET_NAME}..."
+    SUMS_FILE="${INSTALL_DIR}/.type-tui-SHA256SUMS"
+    if curl -fsSL "${BASE_URL}/${ASSET_NAME}" -o "${INSTALL_DIR}/${BINARY}" \
+        && curl -fsSL "${BASE_URL}/SHA256SUMS" -o "${SUMS_FILE}"; then
+        if command -v sha256sum >/dev/null 2>&1; then
+            ACTUAL=$(sha256sum "${INSTALL_DIR}/${BINARY}" | awk '{print $1}')
         else
-            echo "Error: cargo not found. Please install Rust first: https://rustup.rs/"
+            ACTUAL=$(shasum -a 256 "${INSTALL_DIR}/${BINARY}" | awk '{print $1}')
+        fi
+        EXPECTED=$(awk -v a="${ASSET_NAME}" '$2 == a {print $1}' "${SUMS_FILE}")
+        rm -f "${SUMS_FILE}"
+        if [[ -z "${EXPECTED}" || "${ACTUAL}" != "${EXPECTED}" ]]; then
+            rm -f "${INSTALL_DIR}/${BINARY}"
+            echo "Error: checksum verification failed for ${ASSET_NAME}. Aborting."
             exit 1
         fi
+        chmod +x "${INSTALL_DIR}/${BINARY}"
+    else
+        rm -f "${INSTALL_DIR}/${BINARY}" "${SUMS_FILE}"
+        echo "Error: Download failed. Falling back to building from source..."
+        build_from_source "${VERSION}"
     fi
 fi
 

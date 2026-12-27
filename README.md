@@ -5,8 +5,10 @@ A minimalist, offline-first, Rust-based terminal typing test inspired by Monkeyt
 ## Features
 
 - **Real English paragraphs** — 21 bundled passages, no random word generation
-- **Character-level validation** — correct chars in gray, errors in red, cursor in royal blue
-- **Live WPM & accuracy** — displayed directly under the passage (toggleable)
+- **Character-level validation** — correct chars bright, errors in red, inverted cursor in the accent color
+- **Live WPM, accuracy, raw WPM** — displayed directly under the passage (toggleable)
+- **Count-up/count-down header** — timer or word progress always visible
+- **Compact CLI** — `type-tui 30`, `type-tui 50w`, `type-tui zen`
 - **Time mode** — 15s / 30s / 60s presets
 - **Word mode** — 25 / 50 / 100 word presets
 - **Zen mode** — no timer, type until you press Enter to finish
@@ -15,10 +17,9 @@ A minimalist, offline-first, Rust-based terminal typing test inspired by Monkeyt
 - **Punctuation mode** — Add punctuation to random word passages
 - **Numbers mode** — Include numbers in random word passages
 - **Sound** — Terminal bell on keystroke (toggleable)
-- **Smooth caret** — (placeholder for future animation)
 - **Persistent history** — test results saved to `~/.local/share/type-tui/history.json`
 - **Personal bests** — overall, per-duration, and per-word-count records
-- **5 themes** — Default, Catppuccin Mocha, Monokai, Dracula, Nord
+- **5 themes** — Default, Catppuccin Mocha, Monokai, Dracula, Nord; cycle with `c`
 - **Completely offline** — no network, no telemetry, no accounts
 
 ## Installation
@@ -57,7 +58,19 @@ cargo run --release
 
 ## Usage
 
-Run `type-tui` from any terminal.
+Run `type-tui` from any terminal. Pick a mode inline:
+
+```bash
+type-tui            # last saved mode (default 30s)
+type-tui 60         # 60-second test
+type-tui 25w        # 25-word test
+type-tui zen        # no timer; press Enter to finish
+type-tui 30 -T nord # 30 seconds, Nord theme
+type-tui --help     # all options
+```
+
+Classic flags still work: `-t/--time`, `-w/--words`, `-z/--zen`,
+`-T/--theme`, `-p/--passage`. Attached values like `-t60` and `-w100` are accepted.
 
 ### Keyboard shortcuts
 
@@ -68,9 +81,8 @@ Run `type-tui` from any terminal.
 | `A-Z a-z 0-9` | Type characters |
 | `Backspace` | Correct a mistake |
 | `Enter` | Restart test (from Results) / Finish test (Zen mode) |
-| `R` | Restart test |
-| `Shift+R` | Restart test (any screen) |
 | `Ctrl+R` | Restart test (any screen) |
+| `Shift+R` | Restart test (outside Typing; inside Typing it types `R`) |
 | `Tab` | Cycle screens: Typing → Settings → Help → Typing / Results → History → Settings → Help → Typing |
 | `Esc` | Exit (from Typing) or return to Typing (from other screens) |
 | `Ctrl+C` | Exit |
@@ -98,8 +110,8 @@ Run `type-tui` from any terminal.
 | `y` | Toggle: Punctuation mode (random words) |
 | `u` | Toggle: Numbers mode (random words) |
 | `i` | Toggle: Show live WPM/accuracy |
-| `o` | Toggle: Smooth caret |
 | `p` | Toggle: Sound (terminal bell) |
+| `c` | Cycle theme (Default → Catppuccin → Monokai → Dracula → Nord) |
 
 ### Screen navigation
 
@@ -129,7 +141,7 @@ Press `Tab` on the Typing screen to open Settings. The screen shows current valu
 #### Passage source (8 / 9 / 0)
 
 - **8** — Bundled: 21 curated English prose passages
-- **9** — Custom file: uses `custom_passage` path from config (first line only)
+- **9** — Custom file: uses the full `custom_passage` file. The path comes from the config or `-p`; with no path set, key 9 does nothing.
 - **0** — Random words: generates a passage from common English words (count = word mode target, or 50 default)
 
 #### Character filters (q / w / e / r)
@@ -139,16 +151,16 @@ Press `Tab` on the Typing screen to open Settings. The screen shows current valu
 - **e** — No numbers: strip digits 0-9
 - **r** — Letters only: keep only a-z and spaces (overrides q/w/e)
 
-Filters apply to both bundled passages and random words. For custom files, filters are applied to the first line.
+Filters apply to bundled passages, random words, and custom files.
 
-#### Other toggles (t / y / u / i / o / p)
+#### Other toggles (t / y / u / i / p / c)
 
 - **t** — Zen mode: same as pressing 7, but as a toggle
 - **y** — Punctuation mode: when using Random Words, occasionally insert punctuation
 - **u** — Numbers mode: when using Random Words, occasionally insert numbers
 - **i** — Show live stats: toggle the WPM/accuracy line under the passage
-- **o** — Smooth caret: reserved for future cursor animation
 - **p** — Sound: play terminal bell (ASCII BEL) on each keystroke
+- **c** — Cycle the color theme; the choice is saved
 
 ### Configuration file
 
@@ -168,22 +180,22 @@ theme = "catppuccin"
 passage_source = "bundled"
 custom_passage = ""
 char_filters = { no_capitals = false, no_punctuation = false, no_numbers = false, letters_only = false }
-zen_mode = false
 punctuation_mode = false
 numbers_mode = false
 show_live_stats = true
-smooth_caret = false
 sound = false
-keyboard_layout = "qwerty"
 ```
 
 ### Custom passages
 
-Set `passage_source = "custom_file"` and `custom_passage = "/path/to/file.txt"` in the config. The first non-empty line of the file will be used as the passage. Character filters are applied to the custom text as well.
+Use `type-tui -p /path/to/file.txt`, or set `passage_source = "custom_file"` and
+`custom_passage = "/path/to/file.txt"` in the config. The whole file is read and
+joined into one passage. Character filters are applied to the custom text as well.
 
 ### Themes
 
-Press `Tab` → Settings to see the current theme. Change the `theme` field in the config file to one of:
+Press `Tab` from Typing to reach Settings and press `c` to cycle themes.
+You can also set the `theme` field in the config file, or pass `-T <name>`:
 
 - `default` — dark blue-gray with royal blue accent
 - `catppuccin` — Catppuccin Mocha
@@ -202,7 +214,7 @@ Test results are saved to:
 The History screen (`Tab` from Results) shows:
 - Personal bests: overall best WPM and accuracy
 - Best WPM per duration (Time mode) and per word count (Word mode)
-- Recent tests (last 8, capped at 100 total entries)
+- A WPM sparkline plus recent tests (last 8, capped at 100 total entries)
 
 ### Zen mode
 
@@ -215,9 +227,8 @@ src/
 ├── main.rs      # Entry point, event loop, terminal lifecycle
 ├── app.rs       # Application state, screen enum, settings
 ├── engine.rs    # Character-level typing engine (validation, backspace, completion)
-├── render.rs    # Ratatui rendering (all four screens, word-boundary wrapping)
+├── render.rs    # Ratatui rendering (all five screens, word-boundary wrapping)
 ├── input.rs     # Crossterm key handling, screen navigation
-├── timer.rs     # Timer state machine (time/word/zen modes)
 ├── passages.rs  # 21 bundled passages, filtering, random word generation
 ├── stats.rs     # WPM, raw WPM, consistency, burst WPM, accuracy calculations
 ├── history.rs   # XDG-based persistence, personal bests
@@ -227,8 +238,10 @@ src/
 ### Key design decisions
 
 - **Passage immutability** — the active passage is selected once per test and never replaced during typing. A new passage loads only on explicit restart or timed-mode completion.
-- **Word-boundary wrapping** — lines wrap at spaces, not at fixed character counts. A 70-column constraint keeps the passage centered with generous margins.
+- **Word-boundary wrapping** — lines wrap at spaces, not at fixed character counts. A 76-column constraint keeps the passage centered with generous margins.
 - **Wall-clock timing** — the test timer starts on the first keystroke, not on app launch.
+- **Honest accuracy** — accuracy counts every keystroke, including mistakes you later backspace over.
+- **Cached passage chars** — the passage is collected once per test, not on every keystroke.
 - **XDG persistence** — config in `~/.config/type-tui/config.toml`, history in `~/.local/share/type-tui/history.json` (or `$XDG_CONFIG_HOME`/`$XDG_DATA_HOME`).
 - **Filters applied at load time** — character filters transform the passage once when loaded, so the engine sees the filtered text.
 
@@ -248,7 +261,7 @@ src/
 ## Development
 
 ```bash
-cargo test              # 65 unit tests
+cargo test              # 82 tests
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo build --release
@@ -261,8 +274,7 @@ cp target/release/type-tui ~/.local/bin/
 - Passage selection is time-hash-based, not cryptographically random
 - History is capped at 100 entries
 - Unicode wide characters (CJK, emoji) may render at incorrect widths in the wrapping logic
-- Custom passages use only the first line of the file
-- Smooth caret and keyboard layout are placeholders for future work
+- Consistency and burst metrics cover the current passage, not earlier passages in a long test
 
 ## License
 

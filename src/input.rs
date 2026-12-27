@@ -16,9 +16,13 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         KeyCode::Char('c') if modifiers == KeyModifiers::CONTROL => Action::Quit,
         // Ctrl+R restarts — does not conflict with typing 'r'/'R'.
         KeyCode::Char('r') if modifiers == KeyModifiers::CONTROL => Action::Restart,
-        // Shift+R restarts — does not conflict with typing 'r'/'R'.
-        // Crossterm reports uppercase 'R' when Shift is held.
-        KeyCode::Char('R') if modifiers == KeyModifiers::SHIFT => Action::Restart,
+        // Shift+R restarts outside the Typing screen. Inside Typing it is a
+        // normal capital letter, so passages with capitals stay typeable.
+        KeyCode::Char('R')
+            if modifiers == KeyModifiers::SHIFT && !matches!(app.screen, Screen::Typing) =>
+        {
+            Action::Restart
+        }
         // F1 opens Help from any screen.
         KeyCode::F(1) => {
             app.screen = Screen::Help;
@@ -32,82 +36,67 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.mode = Mode::Time(15);
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('2')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.mode = Mode::Time(30);
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('3')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.mode = Mode::Time(60);
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('4')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.mode = Mode::Words(25);
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('5')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.mode = Mode::Words(50);
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('6')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.mode = Mode::Words(100);
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('7')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.mode = Mode::Zen;
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         // Passage source keys
         KeyCode::Char('8')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.passage_source = crate::config::PassageSource::Bundled;
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('9')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
-            app.settings.passage_source = crate::config::PassageSource::CustomFile;
-            app.restart();
-            app.save_config();
-            Action::None
+            // Without a path the app would show "custom file" but load bundled text.
+            if !app.settings.custom_passage.is_empty() {
+                app.settings.passage_source = crate::config::PassageSource::CustomFile;
+                setting_changed(app)
+            } else {
+                Action::None
+            }
         }
         KeyCode::Char('0')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.passage_source = crate::config::PassageSource::RandomWords;
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         // Character filter keys
         KeyCode::Char('q')
@@ -118,9 +107,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
             if app.settings.char_filters.letters_only {
                 app.settings.char_filters.letters_only = false;
             }
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('w')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
@@ -129,9 +116,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
             if app.settings.char_filters.letters_only {
                 app.settings.char_filters.letters_only = false;
             }
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('e')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
@@ -140,9 +125,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
             if app.settings.char_filters.letters_only {
                 app.settings.char_filters.letters_only = false;
             }
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('r')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
@@ -154,9 +137,7 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
                 app.settings.char_filters.no_punctuation = false;
                 app.settings.char_filters.no_numbers = false;
             }
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         // Toggle keys
         KeyCode::Char('t')
@@ -168,40 +149,36 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
             } else {
                 app.settings.mode = Mode::Zen;
             }
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('y')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.punctuation_mode = !app.settings.punctuation_mode;
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('u')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.numbers_mode = !app.settings.numbers_mode;
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('i')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.show_live_stats = !app.settings.show_live_stats;
-            app.restart();
-            app.save_config();
-            Action::None
+            setting_changed(app)
         }
         KeyCode::Char('p')
             if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
         {
             app.settings.sound = !app.settings.sound;
-            app.restart();
-            app.save_config();
+            setting_changed(app)
+        }
+        KeyCode::Char('c')
+            if modifiers == KeyModifiers::NONE && matches!(app.screen, Screen::Settings) =>
+        {
+            app.cycle_theme();
             Action::None
         }
         // Printable characters: accept NONE or SHIFT modifiers only.
@@ -210,7 +187,20 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         KeyCode::Char(ch)
             if modifiers == KeyModifiers::NONE || modifiers == KeyModifiers::SHIFT =>
         {
+            // Some terminals report Shift+r as Char('r') + SHIFT rather than
+            // Char('R'). Normalize so capital letters type correctly.
+            let ch = if modifiers == KeyModifiers::SHIFT && ch.is_lowercase() {
+                ch.to_ascii_uppercase()
+            } else {
+                ch
+            };
             if matches!(app.screen, Screen::Typing) {
+                if !app.engine.is_complete() {
+                    app.keystrokes += 1;
+                    if app.engine.expected() != Some(ch) {
+                        app.errors += 1;
+                    }
+                }
                 app.engine.input(ch);
                 if app.settings.sound {
                     // Terminal bell
@@ -233,6 +223,13 @@ pub fn handle_key(key: KeyEvent, app: &mut App) -> Action {
         }
         _ => Action::None,
     }
+}
+
+/// Apply a settings change: restart the test and save the config.
+fn setting_changed(app: &mut App) -> Action {
+    app.restart();
+    app.save_config();
+    Action::None
 }
 
 fn handle_esc(app: &mut App) -> Action {
@@ -260,8 +257,8 @@ fn handle_enter(app: &mut App) -> Action {
     match app.screen {
         Screen::Typing => {
             // In Zen mode, Enter finalizes the test and shows results.
-            // Must finalize BEFORE restart to capture current engine state.
-            if matches!(app.settings.mode, Mode::Zen) {
+            // Empty tests are ignored so an early Enter cannot end the next try.
+            if matches!(app.settings.mode, Mode::Zen) && !app.engine.typed.is_empty() {
                 app.finalize_requested = true;
             }
             // If the engine is complete and the user presses Enter,
@@ -341,8 +338,7 @@ mod tests {
     #[test]
     fn shift_a_enters_uppercase_a() {
         let mut app = App::new();
-        app.engine.target = "Aa".to_string();
-        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; 2];
+        app.engine.set_target("Aa".to_string());
         handle_key(key(KeyCode::Char('A'), KeyModifiers::SHIFT), &mut app);
         assert_eq!(
             app.engine.typed,
@@ -360,8 +356,7 @@ mod tests {
     #[test]
     fn shift_t_enters_uppercase_t() {
         let mut app = App::new();
-        app.engine.target = "The quick brown fox".to_string();
-        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; app.engine.target.len()];
+        app.engine.set_target("The quick brown fox".to_string());
         handle_key(key(KeyCode::Char('T'), KeyModifiers::SHIFT), &mut app);
         assert_eq!(
             app.engine.typed,
@@ -380,8 +375,7 @@ mod tests {
     fn mixed_case_sentence_works() {
         let mut app = App::new();
         let target = "The Quick Brown Fox Jumps Over The Lazy Dog".to_string();
-        app.engine.target = target.clone();
-        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; target.len()];
+        app.engine.set_target(target.clone());
         for ch in target.chars() {
             let mods = if ch.is_uppercase() {
                 KeyModifiers::SHIFT
@@ -405,8 +399,7 @@ mod tests {
     #[test]
     fn correct_capitalization_validated() {
         let mut app = App::new();
-        app.engine.target = "Hello".to_string();
-        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; 5];
+        app.engine.set_target("Hello".to_string());
         handle_key(key(KeyCode::Char('H'), KeyModifiers::SHIFT), &mut app);
         handle_key(key(KeyCode::Char('e'), KeyModifiers::NONE), &mut app);
         assert_eq!(
@@ -425,8 +418,7 @@ mod tests {
     #[test]
     fn incorrect_capitalization_marked_wrong() {
         let mut app = App::new();
-        app.engine.target = "Hello".to_string();
-        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; 5];
+        app.engine.set_target("Hello".to_string());
         // Type lowercase 'h' where uppercase 'H' is expected.
         handle_key(key(KeyCode::Char('h'), KeyModifiers::NONE), &mut app);
         assert_eq!(
@@ -440,8 +432,7 @@ mod tests {
     #[test]
     fn backspace_after_uppercase_input() {
         let mut app = App::new();
-        app.engine.target = "AB".to_string();
-        app.engine.statuses = vec![crate::engine::CharStatus::Untouched; 2];
+        app.engine.set_target("AB".to_string());
         handle_key(key(KeyCode::Char('A'), KeyModifiers::SHIFT), &mut app);
         handle_key(key(KeyCode::Char('B'), KeyModifiers::SHIFT), &mut app);
         assert_eq!(app.engine.current_index, 2);
@@ -474,6 +465,31 @@ mod tests {
         // Crossterm reports uppercase 'R' when Shift is held.
         let action = handle_key(key(KeyCode::Char('R'), KeyModifiers::SHIFT), &mut app);
         assert_eq!(action, Action::Restart, "Shift+R must trigger restart");
+    }
+
+    // 10c. Inside Typing, Shift+R is a capital R, not a restart.
+    #[test]
+    fn shift_r_types_capital_in_typing() {
+        let mut app = App::new();
+        app.engine.set_target("R".to_string());
+        let action = handle_key(key(KeyCode::Char('R'), KeyModifiers::SHIFT), &mut app);
+        assert_eq!(action, Action::None);
+        assert_eq!(app.engine.typed, vec!['R']);
+        assert_eq!(
+            app.engine.statuses[0],
+            crate::engine::CharStatus::Correct,
+            "capital R must match the target"
+        );
+    }
+
+    // 10d. Terminals that report Shift+r as lowercase 'r' + SHIFT still type 'R'.
+    #[test]
+    fn shift_lowercase_r_normalizes_to_capital() {
+        let mut app = App::new();
+        app.engine.set_target("R".to_string());
+        handle_key(key(KeyCode::Char('r'), KeyModifiers::SHIFT), &mut app);
+        assert_eq!(app.engine.typed, vec!['R']);
+        assert_eq!(app.engine.statuses[0], crate::engine::CharStatus::Correct);
     }
 
     // 11. F1 opens Help from Typing screen.
